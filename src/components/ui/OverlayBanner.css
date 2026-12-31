@@ -1,0 +1,86 @@
+/* Overlay notice used above the prompt. Neutral surface; tone only in the mark. */
+:is(.ov-banner, .ov-tone-scope) {
+  --ovb-ok: var(--accent);
+  --ovb-warning: #d99a2b;
+  --ovb-error: var(--danger);
+}
+
+.ov-banner.card {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mt-gap-2) var(--mt-gap-3);
+  padding: 10px 12px;
+  color: var(--foreground);
+  background: var(--overlay-panel-bg, var(--mt-panel));
+  border: 1px solid var(--overlay-border, var(--mt-line));
+  border-radius: 12px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.ov-banner-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--mt-muted);
+}
+.ov-banner[data-tone="error"] .ov-banner-mark { color: var(--ovb-error); }
+.ov-banner[data-tone="warning"] .ov-banner-mark { color: var(--ovb-warning); }
+.ov-banner[data-tone="ok"] .ov-banner-mark { color: var(--ovb-ok); }
+
+.ov-banner-copy {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ov-banner-title {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.ov-banner-message {
+  margin: 0;
+  color: var(--mt-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ov-banner-message--lead { color: var(--foreground); }
+
+.ov-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--mt-gap-1);
+  flex: none;
+  margin-inline-start: auto;
+}
+.ov-banner-btn { border-radius: 8px; }
+.ov-banner-dismiss { color: var(--mt-muted); }
+
+.ov-banner-keys { display: inline-flex; align-items: center; gap: 3px; vertical-align: baseline; }
+.ov-banner-keys kbd {
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid var(--overlay-border, var(--mt-line));
+  border-radius: 5px;
+  background: var(--mt-window);
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+@keyframes ov-banner-spin { to { transform: rotate(360deg); } }
+.ov-banner-spin { animation: ov-banner-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .ov-banner-spin { animation: none; }
+}

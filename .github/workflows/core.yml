@@ -1,0 +1,24 @@
+name: Meetingus core
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  core:
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run typecheck:electron
+      - run: npm run build:electron:core-smoke
+      - run: npm run test:core-smoke

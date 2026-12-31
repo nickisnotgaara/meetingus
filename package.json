@@ -1,0 +1,401 @@
+{
+  "name": "meetingus",
+  "productName": "Meetingus",
+  "version": "3.3.1",
+  "main": "dist-electron/electron/main.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "description": "Meetingus is a meeting notes app that uses AI to generate notes from your meetings.",
+  "desktopName": "com.meetingus.app",
+  "workspaces": [
+    "meetingus/ui"
+  ],
+  "scripts": {
+    "clean": "rimraf dist dist-electron",
+    "dev": "vite",
+    "build": "npm run clean && node node_modules/typescript7/lib/tsc.js -p tsconfig.json && vite build",
+    "build:electron": "node scripts/build-electron.js",
+    "build:electron:core-smoke": "cross-env MEETINGUS_CORE_SMOKE=1 node scripts/build-electron.js",
+    "typecheck:electron": "node node_modules/typescript7/lib/tsc.js -p electron/tsconfig.json --noEmit",
+    "typecheck:ts7": "node node_modules/typescript7/lib/tsc.js -p tsconfig.json --noEmit",
+    "typecheck:ts7:electron": "node node_modules/typescript7/lib/tsc.js -p electron/tsconfig.json --noEmit",
+    "preview": "vite preview",
+    "postinstall": "patch-package && cross-env SHARP_IGNORE_GLOBAL_LIBVIPS=1 npm rebuild sharp && node scripts/rebuild-native-electron.js && node scripts/verify-native-arch.js",
+    "rebuild:native": "node scripts/rebuild-native-electron.js && node scripts/verify-native-arch.js",
+    "prepare": "husky",
+    "electron:dev": "npm run build && npm run build:electron && cross-env NODE_ENV=development electron .",
+    "electron:build": "npm run build:electron && cross-env NODE_ENV=production electron .",
+    "dev:agent": "node scripts/dev-agent.mjs",
+    "app:dev": "concurrently --kill-others --kill-signal SIGKILL \"npm run dev -- --host 127.0.0.1 --port 5180 --strictPort\" \"wait-on http://127.0.0.1:5180 && npm run electron:dev\"",
+    "app:build": "npm run build && npm run typecheck:electron && npm run build:electron && npm run build:native && node scripts/package-app.js",
+    "start": "npm run app:dev",
+    "watch": "node scripts/build-electron.js --watch",
+    "build:native": "node scripts/build-native.js",
+    "test": "npm run build:electron:core-smoke && npm run test:core-smoke",
+    "test:core-smoke": "node --test \"electron/llm/__tests__/DirectAssistCore2026_08_29.test.mjs\" \"electron/services/__tests__/DirectAssistIpcBridge2026_08_29.test.mjs\" \"electron/services/__tests__/ScreenshotOutranksTextDecline2026_08_19.test.mjs\" \"electron/services/__tests__/SsrfProtection.test.mjs\" \"electron/context-intelligence/__tests__/AnswerTrace.test.mjs\" \"electron/context-intelligence/__tests__/LegacyTrace.test.mjs\" \"electron/context-intelligence/__tests__/ScreenCodeAskCodingTask2026_08_05.test.mjs\" \"electron/services/__tests__/SttAwaitingAudioInitialState.test.mjs\" \"electron/services/__tests__/OpencodeDispatchExecutes2026_11_19.test.mjs\" \"electron/services/__tests__/OpencodeRoutingAndCredentials2026_11_19.test.mjs\""
+  },
+  "build": {
+    "generateUpdatesFilesForAllChannels": true,
+    "appId": "com.apple.corespeechd",
+    "afterPack": "./scripts/after-pack.cjs",
+    "afterAllArtifactBuild": "./scripts/afterAllArtifactBuild.default.cjs",
+    "productName": "Meetingus",
+    "files": [
+      "dist",
+      "dist-electron",
+      "native-module",
+      "package.json",
+      "node_modules",
+      "!**/native-module/target",
+      "!**/native-module/src",
+      "!**/native-module/.cargo",
+      "!**/native-module/*.node.stale-*",
+      "!**/native-module/*.node.rejected-*",
+      "!**/.env",
+      "!**/.env.*",
+      "!**/*.log",
+      "!**/*.pdf",
+      "!**/.git",
+      "!**/node_modules/@typescript/**",
+      "!**/*.map",
+      "!ml/**",
+      "!premium/ml/**"
+    ],
+    "asarUnpack": [
+      "**/*.node",
+      "**/*.dylib",
+      "**/whisperWorker.js",
+      "**/localEmbeddingWorker.js",
+      "**/localRerankerWorker.js",
+      "**/ggufRerankerWorker.js",
+      "**/routerWorker.js",
+      "**/deciderWorker.js",
+      "**/host/bootstrap.js",
+      "**/node_modules/better-sqlite3/**",
+      "**/node_modules/keytar/**",
+      "**/node_modules/sqlite-vec/**",
+      "**/node_modules/sqlite-vec-*/**",
+      "**/node_modules/sharp/**",
+      "**/node_modules/detect-libc/**",
+      "**/node_modules/semver/**",
+      "**/node_modules/@img/**",
+      "**/node_modules/@napi-rs/**",
+      "**/node_modules/@huggingface/transformers/**",
+      "**/node_modules/@huggingface/jinja/**",
+      "**/node_modules/onnxruntime-common/**",
+      "**/node_modules/onnxruntime-node/**",
+      "**/node_modules/onnxruntime-node-decider/**",
+      "**/node_modules/onnxruntime-web/**",
+      "**/node_modules/node-llama-cpp/**",
+      "**/node_modules/@node-llama-cpp/**",
+      "**/node_modules/@isaacs/fs-minipass/**",
+      "**/node_modules/@kwsites/file-exists/**",
+      "**/node_modules/@kwsites/promise-deferred/**",
+      "**/node_modules/@reflink/**",
+      "**/node_modules/@simple-git/args-pathspec/**",
+      "**/node_modules/@simple-git/argv-parser/**",
+      "**/node_modules/@tinyhttp/content-disposition/**",
+      "**/node_modules/ansi-escapes/**",
+      "**/node_modules/ansi-regex/**",
+      "**/node_modules/ansi-styles/**",
+      "**/node_modules/async-retry/**",
+      "**/node_modules/bytes/**",
+      "**/node_modules/chalk/**",
+      "**/node_modules/chmodrp/**",
+      "**/node_modules/chownr/**",
+      "**/node_modules/ci-info/**",
+      "**/node_modules/cli-cursor/**",
+      "**/node_modules/cli-spinners/**",
+      "**/node_modules/cliui/**",
+      "**/node_modules/cmake-js/**",
+      "**/node_modules/color-convert/**",
+      "**/node_modules/color-name/**",
+      "**/node_modules/commander/**",
+      "**/node_modules/cross-spawn/**",
+      "**/node_modules/debug/**",
+      "**/node_modules/deep-extend/**",
+      "**/node_modules/emoji-regex/**",
+      "**/node_modules/env-var/**",
+      "**/node_modules/escalade/**",
+      "**/node_modules/eventemitter3/**",
+      "**/node_modules/filename-reserved-regex/**",
+      "**/node_modules/filenamify/**",
+      "**/node_modules/fs-extra/**",
+      "**/node_modules/get-caller-file/**",
+      "**/node_modules/get-east-asian-width/**",
+      "**/node_modules/graceful-fs/**",
+      "**/node_modules/ignore/**",
+      "**/node_modules/ini/**",
+      "**/node_modules/ipull/**",
+      "**/node_modules/is-fullwidth-code-point/**",
+      "**/node_modules/is-interactive/**",
+      "**/node_modules/is-unicode-supported/**",
+      "**/node_modules/isexe/**",
+      "**/node_modules/jsonfile/**",
+      "**/node_modules/lifecycle-utils/**",
+      "**/node_modules/lodash.debounce/**",
+      "**/node_modules/log-symbols/**",
+      "**/node_modules/lowdb/**",
+      "**/node_modules/mimic-function/**",
+      "**/node_modules/minimist/**",
+      "**/node_modules/minipass/**",
+      "**/node_modules/minizlib/**",
+      "**/node_modules/ms/**",
+      "**/node_modules/nanoid/**",
+      "**/node_modules/node-addon-api/**",
+      "**/node_modules/node-api-headers/**",
+      "**/node_modules/onetime/**",
+      "**/node_modules/ora/**",
+      "**/node_modules/parse-ms/**",
+      "**/node_modules/path-key/**",
+      "**/node_modules/pretty-bytes/**",
+      "**/node_modules/pretty-ms/**",
+      "**/node_modules/proper-lockfile/**",
+      "**/node_modules/rc/**",
+      "**/node_modules/require-directory/**",
+      "**/node_modules/restore-cursor/**",
+      "**/node_modules/retry/**",
+      "**/node_modules/shebang-command/**",
+      "**/node_modules/shebang-regex/**",
+      "**/node_modules/signal-exit/**",
+      "**/node_modules/simple-git/**",
+      "**/node_modules/sleep-promise/**",
+      "**/node_modules/slice-ansi/**",
+      "**/node_modules/stdin-discarder/**",
+      "**/node_modules/stdout-update/**",
+      "**/node_modules/steno/**",
+      "**/node_modules/string-width/**",
+      "**/node_modules/strip-ansi/**",
+      "**/node_modules/strip-json-comments/**",
+      "**/node_modules/tar/**",
+      "**/node_modules/universalify/**",
+      "**/node_modules/url-join/**",
+      "**/node_modules/validate-npm-package-name/**",
+      "**/node_modules/which/**",
+      "**/node_modules/wrap-ansi/**",
+      "**/node_modules/y18n/**",
+      "**/node_modules/yallist/**",
+      "**/node_modules/yargs-parser/**",
+      "**/node_modules/yargs/**",
+      "**/node_modules/yoctocolors/**"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "extraResources": [
+      {
+        "from": "assets/",
+        "to": "assets/"
+      },
+      {
+        "from": "assets/meetingus.icns",
+        "to": "meetingus.icns"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "assets/meetingus.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "artifactName": "Meetingus-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "CFBundleDisplayName": "Meetingus",
+        "NSScreenCaptureUsageDescription": "Meetingus needs Screen Recording permission to capture system audio for meeting transcription.",
+        "NSMicrophoneUsageDescription": "Meetingus needs microphone access to transcribe your voice during meetings.",
+        "NSAudioCaptureUsageDescription": "Meetingus needs system audio access to transcribe meeting audio.",
+        "NSSpeechRecognitionUsageDescription": "Meetingus uses Apple Speech to transcribe meeting audio on your device.",
+        "NSCalendarsFullAccessUsageDescription": "Meetingus uses your calendar to name your meetings and show who is in them. It never changes your events.",
+        "NSCalendarsUsageDescription": "Meetingus uses your calendar to name your meetings and show who is in them. It never changes your events."
+      }
+    },
+    "dmg": {
+      "title": "${productName}",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icons/win/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
+      "executableName": "Meetingus"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icons/png/",
+      "category": "Office",
+      "syncDesktopName": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Meetingus-AI-assistant",
+        "repo": "meetingus-cluely-ai-assistant",
+        "releaseType": "release"
+      }
+    ],
+    "npmRebuild": false,
+    "beforePack": "./scripts/rebuild-native-for-target.cjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "SEE LICENSE IN LICENSE",
+  "devDependencies": {
+    "@meetingus/ui": "file:meetingus/ui",
+    "@astryxdesign/cli": "^0.7.11",
+    "@astryxdesign/core": "^0.7.11",
+    "@astryxdesign/theme-neutral": "^0.7.11",
+    "@electron/notarize": "^3.1.1",
+    "@electron/rebuild": "^4.2.0",
+    "@napi-rs/cli": "^3.5.1",
+    "@playwright/test": "^1.59.1",
+    "@radix-ui/react-dialog": "1.1.15",
+    "@radix-ui/react-toast": "1.2.15",
+    "@stylexjs/stylex": "^0.19.1",
+    "@tanstack/react-query": "^5.103.1",
+    "@tiptap/core": "3.31.4",
+    "@tiptap/extension-list": "3.31.4",
+    "@tiptap/extensions": "3.31.4",
+    "@tiptap/markdown": "3.31.4",
+    "@tiptap/pm": "3.31.4",
+    "@tiptap/react": "3.31.4",
+    "@tiptap/starter-kit": "3.31.4",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.19.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/react-syntax-highlighter": "^15.5.13",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^5.2.0",
+    "autoprefixer": "^10.6.1",
+    "concurrently": "^9.2.4",
+    "cross-env": "^7.0.3",
+    "dompurify": "3.4.16",
+    "dotenv": "^17.3.1",
+    "electron": "43.7.7",
+    "electron-builder": "26.17.0",
+    "esbuild": "0.28.2",
+    "framer-motion": "^12.29.2",
+    "husky": "^9.1.7",
+    "jspdf": "^4.2.1",
+    "katex": "^0.16.27",
+    "lucide-react": "^0.460.0",
+    "mermaid": "11.17.2",
+    "patch-package": "^8.0.1",
+    "postcss": "^8.5.28",
+    "react": "^19.3.0",
+    "react-doctor": "^0.9.14",
+    "react-dom": "^19.3.0",
+    "react-icons": "^5.7.0",
+    "react-markdown": "^10.1.0",
+    "react-syntax-highlighter": "^16.1.1",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "rimraf": "^6.0.1",
+    "tailwindcss": "^3.4.15",
+    "thinking-orbs": "^0.2.0",
+    "typescript": "^5.6.3",
+    "typescript7": "npm:typescript@^7.0.2",
+    "vite": "^7.3.6",
+    "wait-on": "^8.0.1"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.127.0",
+    "@bany/curl-to-json": "^1.2.10",
+    "@deepgram/sdk": "^3.13.0",
+    "@google-cloud/speech": "^8.1.1",
+    "@google/genai": "^1.44.0",
+    "@grpc/grpc-js": "^1.14.5",
+    "@grpc/proto-loader": "^0.8.0",
+    "@huggingface/transformers": "3.8.1",
+    "@tavily/core": "^0.7.13",
+    "axios": "^1.20.0",
+    "better-sqlite3": "12.11.1",
+    "electron-store": "^8.1.0",
+    "electron-updater": "^6.8.9",
+    "form-data": "^4.0.6",
+    "groq-sdk": "^0.37.0",
+    "keytar": "^7.9.0",
+    "mammoth": "^1.12.3",
+    "marked": "^18.0.14",
+    "node-llama-cpp": "^3.20.0",
+    "onnxruntime-common": "1.22.0",
+    "onnxruntime-node": "1.22.0",
+    "onnxruntime-node-decider": "npm:onnxruntime-node@1.24.3",
+    "openai": "^6.49.0",
+    "pdf-parse": "2.4.5",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.5",
+    "sqlite-vec": "^0.1.9",
+    "tesseract.js": "^5.0.5",
+    "tree-kill": "^1.2.2",
+    "uuid": "^11.0.3",
+    "ws": "^8.21.3",
+    "zod": "^4.6.5"
+  },
+  "optionalDependencies": {
+    "@vectorize-io/hindsight-client": "^0.8.6",
+    "sqlite-vec-darwin-arm64": "^0.1.9",
+    "sqlite-vec-darwin-x64": "^0.1.9",
+    "sqlite-vec-windows-x64": "^0.1.9"
+  },
+  "overrides": {
+    "onnxruntime-node": "1.22.0",
+    "sharp": "$sharp",
+    "react-reconciler": {
+      "react": "$react"
+    }
+  },
+  "meetingusSigned": true
+}
