@@ -3,7 +3,7 @@ export const STANDARD_CLOUD_MODELS: Record<string, {
     ids: string[];
     names: string[];
     descs: string[];
-    pmKey: 'geminiPreferredModel' | 'openaiPreferredModel' | 'claudePreferredModel' | 'groqPreferredModel' | 'deepseekPreferredModel' | 'nvidia_nimPreferredModel' | 'openrouterPreferredModel' | 'fluxionPreferredModel' | 'agentrouterPreferredModel' | 'opencodePreferredModel';
+    pmKey: 'geminiPreferredModel' | 'openaiPreferredModel' | 'claudePreferredModel' | 'groqPreferredModel' | 'deepseekPreferredModel' | 'nvidia_nimPreferredModel' | 'openrouterPreferredModel' | 'opencodePreferredModel' | 'minimaxPreferredModel' | 'vercelPreferredModel';
 }> = {
     gemini: {
         hasKeyCheck: (creds) => !!creds?.hasGeminiKey,
@@ -103,65 +103,39 @@ export const STANDARD_CLOUD_MODELS: Record<string, {
         descs: ['Balanced • Multimodal', 'Reasoning • Multimodal', 'Fastest • Multimodal'],
         pmKey: 'openrouterPreferredModel'
     },
-    fluxion: {
-        hasKeyCheck: (creds) => !!creds?.hasFluxionKey,
-        // Like OpenRouter's, these exist only so the card and the overlay picker
-        // have something to show before the account's own catalogue is fetched.
-        // "Refresh" reads GET /v1/models, which on Fluxion is GROUP-SCOPED — it
-        // returns what this key can actually reach — and is authoritative.
-        //
-        // Fluxion is NOT opt-in (deliberately, unlike OpenRouter): its public
-        // catalogue was 36 models on 2026-09-17, and the group scoping means a
-        // fetched list contains no unreachable rows. That puts it in nvidia_nim
-        // territory, not gateway-flood territory.
-        //
-        // ORDER: Claude leads. An earlier version led with the GPT preset on the
-        // theory that a Claude model was unreachable until the user flipped the
-        // protocol selector — driving a real Claude-group key on 2026-09-18
-        // disproved that (it answered on /v1/chat/completions, the default
-        // protocol, without touching the selector).
-        //
-        // With that constraint gone the tie-break is which group a new user is
-        // most likely on, and Claude is 5 of Fluxion's 11 groups and the whole
-        // of its cheapest tier. The first entry is what "Set default" tends to
-        // land on, and a preset outside the key's group is a hard 404
-        // `model_not_found` until Refresh replaces these with the real list.
-        //
-        // Every id here is a REAL entry in the live catalogue (verified against
-        // /api/v1/model-plaza/public, 2026-09-17) and each strips to a bare id
-        // the capability table already knows, which is what keeps Code Hint
-        // from refusing them.
-        ids: [
-            'fluxion/claude-sonnet-5',
-            'fluxion/gpt-5.6-terra',
-            'fluxion/gemini-3.7-flash',
-        ],
-        names: ['Claude Sonnet 5 (Sidrune)', 'GPT-5.6 Terra (Sidrune)', 'Gemini 3.7 Flash (Sidrune)'],
-        descs: ['Balanced • Multimodal', 'Reasoning • Multimodal', 'Fastest • Multimodal'],
-        pmKey: 'fluxionPreferredModel'
+    minimax: {
+        hasKeyCheck: (creds) => !!creds?.hasMinimaxKey,
+        ids: ['minimax/MiniMax-M4', 'minimax/MiniMax-M3', 'minimax/MiniMax-M2.7'],
+        names: ['MiniMax M4', 'MiniMax M3', 'MiniMax M2.7'],
+        descs: ['Latest', 'Reasoning', 'Fast'],
+        pmKey: 'minimaxPreferredModel'
     },
-    agentrouter: {
-        hasKeyCheck: (creds) => !!creds?.hasAgentRouterKey,
-        // A FIRST-RUN PLACEHOLDER only. AgentRouter turns its catalogue over
-        // between releases (2026-10-28: claude-opus-5, claude-opus-4-8 and
-        // deepseek-v4-flash all gone, three GPTs in their place), so once the
-        // key's own GET /v1/models has been fetched that list REPLACES these
-        // everywhere (LIVE_CATALOGUE_PROVIDERS, cloudModelRows). The catalogue
-        // re-fetches on key save and in the background (LiveModelCatalogService).
-        //
-        // These three are the whole list a default-group key got on
-        // 2026-10-28. gpt-5.6-sol leads: it is AGENTROUTER_DEFAULT_MODEL, the
-        // fastest of the three (first text 1.8-2.2 s against 5 s and up), and
-        // "Set default" tends to land on the first row. All three read images
-        // through the gpt-5/gpt-6 capability entries.
+    vercel: {
+        hasKeyCheck: (creds) => !!creds?.hasVercelKey,
         ids: [
-            'agentrouter/gpt-5.6-sol',
-            'agentrouter/gpt-6-astra',
-            'agentrouter/gpt-6.1-sol',
+            'vercel/zai/glm-5.4',
+            'vercel/deepseek/deepseek-v4.1-flash-1214',
+            'vercel/amazon/ergo-1.0',
+            'vercel/moonshotai/kimi-k3.1-pro',
+            'vercel/deepseek/deepseek-v4.1-flash-1017',
+            'vercel/deepseek/deepseek-v4.1-flash',
+            'vercel/zai/glm-5.3-flash',
+            'vercel/zai/glm-5.3',
+            'vercel/moonshotai/kimi-k3',
         ],
-        names: ['GPT-5.6 Sol (AgentRouter)', 'GPT-6 Astra (AgentRouter)', 'GPT-6.1 Sol (AgentRouter)'],
-        descs: ['Fastest • Multimodal', 'Reasoning • Multimodal', 'Newest • Multimodal'],
-        pmKey: 'agentrouterPreferredModel'
+        names: [
+            'GLM 5.4 (Vercel)',
+            'DeepSeek V4.1 Flash 1214 (Vercel)',
+            'Amazon Ergo 1.0 (Vercel)',
+            'Kimi K3.1 Pro (Vercel)',
+            'DeepSeek V4.1 Flash 1017 (Vercel)',
+            'DeepSeek V4.1 Flash (Vercel)',
+            'GLM 5.3 Flash (Vercel)',
+            'GLM 5.3 (Vercel)',
+            'Kimi K3 (Vercel)',
+        ],
+        descs: ['Coding', 'Multimodal', 'Fast', 'Reasoning', 'Snapshot', 'Latest', 'Fast', 'Coding', 'Long context'],
+        pmKey: 'vercelPreferredModel'
     },
     opencode: {
         hasKeyCheck: (creds) => !!creds?.hasOpencodeKey,
@@ -212,7 +186,7 @@ export const STANDARD_CLOUD_MODELS: Record<string, {
  * ModelPickerIgnoresFetchedCatalogue2026_10_14), and a preset it no longer
  * lists is a model that 503s. AgentRouter is that case.
  */
-export const LIVE_CATALOGUE_PROVIDERS: ReadonlySet<string> = new Set(['agentrouter']);
+export const LIVE_CATALOGUE_PROVIDERS: ReadonlySet<string> = new Set(['agentrouter', 'vercel']);
 
 /**
  * A display name for an AgentRouter catalogue id the presets do not name:
@@ -251,7 +225,11 @@ export const cloudModelRows = (
     const live = LIVE_CATALOGUE_PROVIDERS.has(provider) ? (fetched?.[provider] || []).filter(m => m?.id) : [];
     if (!live.length) return presets;
     return live.map(m => presets.find(p => p.id === m.id)
-        ?? { id: m.id, name: `${agentRouterModelName(m.id)} (AgentRouter)`, desc: 'AgentRouter' });
+        ?? {
+            id: m.id,
+            name: provider === 'vercel' ? (m.label || prettifyModelId(m.id)) : `${agentRouterModelName(m.id)} (AgentRouter)`,
+            desc: provider === 'vercel' ? 'Vercel' : 'AgentRouter',
+        });
 };
 
 // The id stays 'codex-cli' (persisted in settings and routing), but the provider
@@ -319,7 +297,7 @@ export const prettifyModelId = (id: string): string => {
 };
 
 /** Provider names the chip drops when a label carries one ("Groq Qwen 3.8", "x (Antigravity)"). */
-const CHIP_PROVIDER_SUFFIX = /\s*\((?:Antigravity|AgentRouter|9Router|OpenRouter|LiteLLM|Fluxion|Sidrune AI|NVIDIA NIM|NIM|Groq|Ollama)\)$/i;
+const CHIP_PROVIDER_SUFFIX = /\s*\((?:Antigravity|Vercel|MiniMax|9Router|OpenRouter|NVIDIA NIM|NIM|Groq|Ollama)\)$/i;
 const CHIP_PROVIDER_PREFIX = /^Groq\s+/;
 /** Words a plain capital would get wrong. */
 const CHIP_WORDS: Record<string, string> = {
@@ -397,7 +375,7 @@ export const modelChipName = (label: string): string => {
 // accounts. "Empty = all" would put a catalogue nobody chose into the
 // picker. Adding a member here REQUIRES the mirror in modelAvailable()
 // (ipcHandlers.ts); a drift-guard test pins the two together.
-export const isOptInModelProvider = (provider: string): boolean => provider === 'litellm' || provider === 'openrouter' || provider === 'ninerouter';
+export const isOptInModelProvider = (provider: string): boolean => provider === 'litellm' || provider === 'openrouter' || provider === 'ninerouter' || provider === 'vercel';
 
 /**
  * Does `modelId` survive `provider`'s allow-list?
@@ -571,6 +549,6 @@ export const NINEROUTER_THINKING_LEVELS = [
 
 export const gatewayModelLabel = (id: string): string => {
     if (!id) return '';
-    const segments = id.replace(/^(?:litellm|ninerouter|openrouter|nvidia_nim|fluxion|agentrouter|opencode)\//, '').split('/').filter(Boolean);
+    const segments = id.replace(/^(?:litellm|minimax|vercel|ninerouter|openrouter|nvidia_nim|fluxion|agentrouter|opencode)\//, '').split('/').filter(Boolean);
     return segments.length ? segments[segments.length - 1] : id;
 };

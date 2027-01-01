@@ -268,24 +268,6 @@
   scrollbar-gutter: stable;
 }
 
-.meetingus-provider-card { gap: var(--mt-gap-3); padding: var(--mt-gap-4); }
-.meetingus-provider-setting {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--mt-gap-3);
-  padding: var(--mt-gap-4);
-}
-.meetingus-provider-header,
-.meetingus-provider-field {
-  display: flex;
-  align-items: center;
-  gap: var(--mt-gap-2);
-}
-.meetingus-provider-header { flex-direction: row; }
-.meetingus-provider-header .card__title { font-size: 14px; }
-.meetingus-provider-tabs { gap: var(--mt-gap-4); }
-.meetingus-provider-tabs .tabs__tab { gap: var(--mt-gap-2); }
 .meetingus-settings-card { padding: 0; gap: 0; }
 .meetingus-settings-card > :not(:last-child) { border-bottom: 1px solid var(--mt-line); }
 .meetingus-settings-row-main {

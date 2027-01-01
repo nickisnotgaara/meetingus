@@ -21,7 +21,7 @@ import { resolveSttModel, type SttModelProvider } from '../audio/sttModelCatalog
 // The only AI route this build has. Answers go through the OpenAI-compatible
 // client in LLMHelper, pointed at MiniMax; the key comes from MINIMAX_API_KEY.
 const MINIMAX_BASE_URL = 'https://api.minimax.io/v1';
-const MINIMAX_MODEL_ID = 'litellm/MiniMax-M4';
+const MINIMAX_MODEL_ID = 'minimax/MiniMax-M4';
 
 const CREDENTIALS_PATH = path.join(app.getPath('userData'), 'credentials.enc');
 // App-managed AES fallback, used ONLY when the OS keyring (safeStorage) is
@@ -103,7 +103,7 @@ export interface CurlProvider {
  * and setter build the key by concatenation, so adding a name here without the
  * field would silently read and write `undefined`.
  */
-export type PreferredModelProvider = 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode';
+export type PreferredModelProvider = 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode' | 'minimax' | 'vercel';
 
 export interface StoredCredentials {
     geminiApiKey?: string;
@@ -186,6 +186,8 @@ export interface StoredCredentials {
      * first, the same shape NVIDIA NIM uses for `sttProviderCleared`.
      */
     openrouterApiKey?: string;
+    minimaxApiKey?: string;
+    vercelApiKey?: string;
     /**
      * Fluxion AI gateway key. Unlike openrouterApiKey this backs CHAT ONLY —
      * Fluxion exposes no embeddings or rerank endpoint — so there is no
@@ -292,6 +294,8 @@ export interface StoredCredentials {
     deepseekPreferredModel?: string;
     nvidia_nimPreferredModel?: string;
     openrouterPreferredModel?: string;
+    minimaxPreferredModel?: string;
+    vercelPreferredModel?: string;
     fluxionPreferredModel?: string;
     /** Stored PREFIXED (`agentrouter/<model>`), the form modelAvailable() classifies. */
     agentrouterPreferredModel?: string;
@@ -1088,12 +1092,23 @@ export class CredentialsManager {
         return false;
     }
 
+    public getMinimaxApiKey(): string | undefined {
+        return this.credentials.minimaxApiKey || process.env.MINIMAX_API_KEY?.trim() || undefined;
+    }
+
+    public getVercelApiKey(): string | undefined {
+        return this.credentials.vercelApiKey || process.env.VERCEL_AI_GATEWAY_KEY?.trim() || undefined;
+    }
+
     public getLitellmApiKey(): string | undefined {
-        return process.env.MINIMAX_API_KEY?.trim() || this.credentials.litellmApiKey;
+        // Legacy LiteLLM route; MiniMax now has its own credential slot.
+        return this.credentials.litellmApiKey || process.env.MINIMAX_API_KEY?.trim() || undefined;
     }
 
     public getLitellmBaseURL(): string | undefined {
-        return MINIMAX_BASE_URL;
+        // A saved LiteLLM proxy URL must survive restarts; fall back to the
+        // built-in MiniMax endpoint only when the env key is what configures it.
+        return this.credentials.litellmBaseURL || (process.env.MINIMAX_API_KEY?.trim() ? MINIMAX_BASE_URL : undefined);
     }
 
     public getLitellmMaxTokens(): number | undefined {
@@ -1134,7 +1149,7 @@ export class CredentialsManager {
     }
 
     public getSttProvider(): 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'qwen' | 'nvidia_nim' | 'meetingus' | 'local-whisper' | 'apple-speech' {
-        return 'deepgram';
+        return this.credentials.sttProvider ?? 'deepgram';
     }
 
     public getNvidiaNimSttModel(): string { return this.credentials.nvidiaNimSttModel || 'nemotron-asr-streaming'; }
@@ -1219,10 +1234,15 @@ export class CredentialsManager {
     }
 
     public getAiResponseLanguage(): string {
-        return this.credentials.aiResponseLanguage || 'auto';
+        const value = this.credentials.aiResponseLanguage;
+        return value && ['English', 'Chinese', 'Russian', 'Uzbek'].includes(value) ? value : 'English';
     }
     public getDefaultModel(): string {
-        return MINIMAX_MODEL_ID;
+        // Return the model the user selected in Settings › AI Providers so it
+        // survives an app restart. The built-in MiniMax route stays the fallback
+        // for installs that never picked one.
+        const stored = (this.credentials.defaultModel ?? '').trim();
+        return stored || MINIMAX_MODEL_ID;
     }
 
     /**
@@ -1734,6 +1754,24 @@ export class CredentialsManager {
         this.credentials.deepseekApiKey = trimmed || undefined;
         this.saveCredentials();
         console.log('[CredentialsManager] DeepSeek API Key updated');
+    }
+
+    public setMinimaxApiKey(key: string): boolean {
+        if (this.refuseWriteWhileDegraded('set minimax api key')) return false;
+        const trimmed = (key || '').trim();
+        this.credentials.minimaxApiKey = trimmed || undefined;
+        const persisted = this.saveCredentials();
+        console.log('[CredentialsManager] MiniMax API Key updated');
+        return persisted;
+    }
+
+    public setVercelApiKey(key: string): boolean {
+        if (this.refuseWriteWhileDegraded('set vercel api key')) return false;
+        const trimmed = (key || '').trim();
+        this.credentials.vercelApiKey = trimmed || undefined;
+        const persisted = this.saveCredentials();
+        console.log('[CredentialsManager] Vercel AI Gateway API Key updated');
+        return persisted;
     }
 
     public setNvidiaNimApiKey(key: string): void {

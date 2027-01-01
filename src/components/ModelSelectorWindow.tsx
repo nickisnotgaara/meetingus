@@ -3,7 +3,7 @@ import { Check, ImageOff, Loader2 } from 'lucide-react';
 import { MeetingButton } from '@meetingus/ui';
 import { groupModelOptions, type ModelSelectorOption } from './ui/modelSelectorGroups';
 import { MODEL_SELECTOR_WIDTH } from './ui/modelSelectorLabelText';
-import { CODEX_CLI_MODEL, cloudModelRows, codexCliSelectorId, codexModelOptions, gatewayModelLabel, isModelAllowed, LIVE_CATALOGUE_PROVIDERS, litellmModelLabel, STANDARD_CLOUD_MODELS, prettifyModelId } from '../utils/modelUtils';
+import { CODEX_CLI_MODEL, cloudModelRows, codexCliSelectorId, codexModelOptions, gatewayModelLabel, isModelAllowed, LIVE_CATALOGUE_PROVIDERS, STANDARD_CLOUD_MODELS, prettifyModelId } from '../utils/modelUtils';
 import { useResolvedTheme } from '../hooks/useResolvedTheme';
 import { getMeetingInterfaceTheme, type MeetingInterfaceTheme, interfaceThemeSurface, isCssOwnedInterfaceTheme, resolveMeetingInterfaceTheme } from '../lib/meetingInterfaceTheme';
 import {
@@ -216,19 +216,6 @@ const ModelSelectorWindow = () => {
                 ollamaModels.forEach((m: string) => {
                     models.push({ id: `ollama-${m}`, name: `${m} (Local)`, type: 'ollama' });
                 });
-
-                // LiteLLM proxy — auto-discovered from the configured proxy's /v1/models.
-                // Wrapped in try/catch so a missing/offline proxy never blocks the list.
-                try {
-                    const litellmModels = await window.electronAPI?.getAvailableLiteLLMModels?.() || [];
-                    litellmModels.forEach((m: string) => {
-                        // Label is the bare model name — `m` still carries the proxy's
-                        // own `<upstream>/` prefix (see litellmModelLabel).
-                        models.push({ id: `litellm/${m}`, name: `${litellmModelLabel(m)} (LiteLLM)`, type: 'cloud', provider: 'litellm' });
-                    });
-                } catch {
-                    // LiteLLM proxy may not be running — ignore.
-                }
 
                 // 9Router — auto-discovered from the configured instance. Same
                 // shape and the same try/catch: an instance that is not running

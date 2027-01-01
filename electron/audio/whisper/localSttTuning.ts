@@ -94,12 +94,17 @@ export const WIN32_TUNING: LocalSttTuning = {
   logprobFloor: LOGPROB_FLOOR,
 };
 
+/** Linux uses the Chromium/PipeWire capture fallback and the Windows noise-floor profile. */
+export const LINUX_TUNING: LocalSttTuning = WIN32_TUNING;
+
 export function localSttTuningFor(platform: NodeJS.Platform): LocalSttTuning {
   switch (platform) {
     case 'darwin':
       return DARWIN_TUNING;
     case 'win32':
       return WIN32_TUNING;
+    case 'linux':
+      return LINUX_TUNING;
     default:
       throw new Error(`Local STT tuning: unsupported platform ${platform}`);
   }

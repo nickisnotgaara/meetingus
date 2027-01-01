@@ -29,6 +29,16 @@ import fs from 'node:fs';
 import path from 'path';
 import { runProfileMigration } from './migrateUserData';
 
+// Agent UI testing profile override. Must run HERE, before import-time readers
+// like CredentialsManager resolve their file paths from app.getPath('userData').
+// The inline override in main.ts runs after all imports have evaluated, which
+// was too late: without --user-data-dir the credentials manager still wrote to
+// the real profile.
+const agentUserData = !app.isPackaged ? process.env.MEETINGUS_AGENT_USER_DATA : undefined;
+if (agentUserData) {
+  app.setPath('userData', agentUserData);
+}
+
 if (app.isPackaged) {
   const { dir } = runProfileMigration({
     platform: process.platform,

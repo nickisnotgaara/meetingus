@@ -2,27 +2,25 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { RU_GENERATED } from './i18n.ru.generated';
 import { RU_GENERATED2 } from './i18n.ru.generated2';
 import { ZH_GENERATED } from './i18n.zh.generated';
-import { JA_GENERATED } from './i18n.ja.generated';
-import { ES_GENERATED } from './i18n.es.generated';
-import { PT_GENERATED } from './i18n.pt.generated';
-import { ONBOARDING_RU, ONBOARDING_ZH, ONBOARDING_JA, ONBOARDING_ES, ONBOARDING_PT } from './i18n.onboarding';
-import { DIRECT_ASSIST_RU, DIRECT_ASSIST_ZH, DIRECT_ASSIST_JA, DIRECT_ASSIST_ES, DIRECT_ASSIST_PT } from './i18n.directAssist';
-import { CREDENTIAL_STORES_RU, CREDENTIAL_STORES_ZH, CREDENTIAL_STORES_JA, CREDENTIAL_STORES_ES, CREDENTIAL_STORES_PT } from './i18n.credentialStores';
-import { TRIAL_NOTICE_RU, TRIAL_NOTICE_ZH, TRIAL_NOTICE_JA, TRIAL_NOTICE_ES, TRIAL_NOTICE_PT } from './i18n.trial';
-import { ASSIST_RU, ASSIST_ZH, ASSIST_JA, ASSIST_ES, ASSIST_PT } from './i18n.assist';
-import { AMBIENT_CHAT_RU, AMBIENT_CHAT_ZH, AMBIENT_CHAT_JA, AMBIENT_CHAT_ES, AMBIENT_CHAT_PT } from './i18n.ambientChat';
-import { STT_STATUS_RU, STT_STATUS_ZH, STT_STATUS_JA, STT_STATUS_ES, STT_STATUS_PT } from './i18n.sttStatus';
-import { SCREENSHOT_SCREEN_RU, SCREENSHOT_SCREEN_ZH, SCREENSHOT_SCREEN_JA, SCREENSHOT_SCREEN_ES, SCREENSHOT_SCREEN_PT } from './i18n.screenshotScreen';
-import { SCREENSHOT_QUESTION_RU, SCREENSHOT_QUESTION_ZH, SCREENSHOT_QUESTION_JA, SCREENSHOT_QUESTION_ES, SCREENSHOT_QUESTION_PT } from './i18n.screenshotQuestion';
-import { ANSWER_LENGTH_RU, ANSWER_LENGTH_ZH, ANSWER_LENGTH_JA, ANSWER_LENGTH_ES, ANSWER_LENGTH_PT } from './i18n.answerLength';
-import { KEY_RESEND_RU, KEY_RESEND_ZH, KEY_RESEND_JA, KEY_RESEND_ES, KEY_RESEND_PT } from './i18n.keyResend';
-import { OWN_KEY_REFUSED_RU, OWN_KEY_REFUSED_ZH, OWN_KEY_REFUSED_JA, OWN_KEY_REFUSED_ES, OWN_KEY_REFUSED_PT } from './i18n.ownKeyRefused';
-import { PURCHASE_REASON_RU, PURCHASE_REASON_ZH, PURCHASE_REASON_JA, PURCHASE_REASON_ES, PURCHASE_REASON_PT } from './i18n.purchaseReason';
-import { FOUND_US_RU, FOUND_US_ZH, FOUND_US_JA, FOUND_US_ES, FOUND_US_PT } from './i18n.foundUs';
+import { UZ_GENERATED } from './i18n.uz.generated';
+import { ONBOARDING_RU, ONBOARDING_ZH } from './i18n.onboarding';
+import { DIRECT_ASSIST_RU, DIRECT_ASSIST_ZH } from './i18n.directAssist';
+import { CREDENTIAL_STORES_RU, CREDENTIAL_STORES_ZH } from './i18n.credentialStores';
+import { TRIAL_NOTICE_RU, TRIAL_NOTICE_ZH } from './i18n.trial';
+import { ASSIST_RU, ASSIST_ZH } from './i18n.assist';
+import { AMBIENT_CHAT_RU, AMBIENT_CHAT_ZH } from './i18n.ambientChat';
+import { STT_STATUS_RU, STT_STATUS_ZH } from './i18n.sttStatus';
+import { SCREENSHOT_SCREEN_RU, SCREENSHOT_SCREEN_ZH } from './i18n.screenshotScreen';
+import { SCREENSHOT_QUESTION_RU, SCREENSHOT_QUESTION_ZH } from './i18n.screenshotQuestion';
+import { ANSWER_LENGTH_RU, ANSWER_LENGTH_ZH } from './i18n.answerLength';
+import { KEY_RESEND_RU, KEY_RESEND_ZH } from './i18n.keyResend';
+import { OWN_KEY_REFUSED_RU, OWN_KEY_REFUSED_ZH } from './i18n.ownKeyRefused';
+import { PURCHASE_REASON_RU, PURCHASE_REASON_ZH } from './i18n.purchaseReason';
+import { FOUND_US_RU, FOUND_US_ZH } from './i18n.foundUs';
 
 // ─── Lightweight in-house i18n ────────────────────────────────────────────────
 // No external dependency. `t(englishText)` returns the translation for the
-// active language (ru / zh / ja / es / pt), falling back to the English source when
+// active language (ru / zh / uz), falling back to the English source when
 // a phrase isn't in the dictionary. `en` returns the English source unchanged.
 // Keying the dictionary by the English source string keeps call sites readable
 // (`{t('Start Meetingus')}`) and means untranslated phrases degrade gracefully to
@@ -32,10 +30,10 @@ import { FOUND_US_RU, FOUND_US_ZH, FOUND_US_JA, FOUND_US_ES, FOUND_US_PT } from 
 // General). Abbreviations that read the same in every language — API, AI, STT,
 // RAG, URL, JSON, etc. — are intentionally left untranslated.
 
-export type Lang = 'en' | 'ru' | 'zh' | 'ja' | 'es' | 'pt';
+export type Lang = 'en' | 'ru' | 'zh' | 'uz';
 
 const STORAGE_KEY = 'meetingus_lang';
-const SUPPORTED_LANGS: Lang[] = ['en', 'ru', 'zh', 'ja', 'es', 'pt'];
+const SUPPORTED_LANGS: Lang[] = ['en', 'ru', 'zh', 'uz'];
 
 // Each language named in itself, never passed through t(): a language picker
 // must read the same in every interface language, or someone who switched to
@@ -44,9 +42,7 @@ export const LANG_NATIVE_NAMES: Record<Lang, string> = {
     en: 'English',
     ru: 'Русский',
     zh: '中文',
-    ja: '日本語',
-    es: 'Español',
-    pt: 'Português (Brasil)',
+    uz: 'Oʻzbekcha',
 };
 
 function isSupportedLang(v: string | null): v is Lang {
@@ -350,93 +346,9 @@ const ZH: Record<string, string> = {
     'Close': '关闭',
 };
 
-// Japanese — JA_GENERATED (parallel-agent output) spread first, then hand-authored
-// overrides win on any key collision.
-const JA: Record<string, string> = {
-    ...JA_GENERATED,
-    ...ONBOARDING_JA,
-    ...DIRECT_ASSIST_JA,
-    ...CREDENTIAL_STORES_JA,
-    ...TRIAL_NOTICE_JA,
-    ...ASSIST_JA,
-    ...AMBIENT_CHAT_JA,
-    ...STT_STATUS_JA,
-    ...SCREENSHOT_SCREEN_JA,
-    ...SCREENSHOT_QUESTION_JA,
-    ...ANSWER_LENGTH_JA,
-    ...KEY_RESEND_JA,
-    ...OWN_KEY_REFUSED_JA,
-    ...PURCHASE_REASON_JA,
-    ...FOUND_US_JA,
-    'Language': '言語',
-    'English': '英語',
-    'Russian': 'ロシア語',
-    'Chinese': '中国語',
-    'Japanese': '日本語',
-    'Spanish': 'スペイン語',
-    'Interface language for Meetingus': 'Meetingus のインターフェース言語',
-    'Settings': '設定',
-    'General': '一般',
-    'Close': '閉じる',
-};
-
-// Spanish — ES_GENERATED spread first, then hand-authored overrides on any collision.
-const ES: Record<string, string> = {
-    ...ES_GENERATED,
-    ...ONBOARDING_ES,
-    ...DIRECT_ASSIST_ES,
-    ...CREDENTIAL_STORES_ES,
-    ...TRIAL_NOTICE_ES,
-    ...ASSIST_ES,
-    ...AMBIENT_CHAT_ES,
-    ...STT_STATUS_ES,
-    ...SCREENSHOT_SCREEN_ES,
-    ...SCREENSHOT_QUESTION_ES,
-    ...ANSWER_LENGTH_ES,
-    ...KEY_RESEND_ES,
-    ...OWN_KEY_REFUSED_ES,
-    ...PURCHASE_REASON_ES,
-    ...FOUND_US_ES,
-    'Language': 'Idioma',
-    'English': 'Inglés',
-    'Russian': 'Ruso',
-    'Chinese': 'Chino',
-    'Japanese': 'Japonés',
-    'Spanish': 'Español',
-    'Interface language for Meetingus': 'Idioma de la interfaz de Meetingus',
-    'Settings': 'Ajustes',
-    'General': 'General',
-    'Close': 'Cerrar',
-};
-
-// Brazilian Portuguese — PT_GENERATED spread first, then hand-authored overrides on any collision.
-const PT: Record<string, string> = {
-    ...PT_GENERATED,
-    ...ONBOARDING_PT,
-    ...DIRECT_ASSIST_PT,
-    ...CREDENTIAL_STORES_PT,
-    ...TRIAL_NOTICE_PT,
-    ...ASSIST_PT,
-    ...AMBIENT_CHAT_PT,
-    ...STT_STATUS_PT,
-    ...SCREENSHOT_SCREEN_PT,
-    ...SCREENSHOT_QUESTION_PT,
-    ...ANSWER_LENGTH_PT,
-    ...KEY_RESEND_PT,
-    ...OWN_KEY_REFUSED_PT,
-    ...PURCHASE_REASON_PT,
-    ...FOUND_US_PT,
-    'Language': 'Idioma',
-    'English': 'Inglês',
-    'Russian': 'Russo',
-    'Chinese': 'Chinês',
-    'Japanese': 'Japonês',
-    'Spanish': 'Espanhol',
-    'Portuguese': 'Português',
-    'Interface language for Meetingus': 'Idioma da interface do Meetingus',
-    'Settings': 'Configurações',
-    'General': 'Geral',
-    'Close': 'Fechar',
+// Uzbek — generated core dictionary; missing keys fall back to English.
+const UZ: Record<string, string> = {
+    ...UZ_GENERATED,
 };
 
 // Meetingus keeps Meetingus's provider names and API surfaces, but renames the
@@ -449,9 +361,7 @@ const brandCopy = (text: string) => text.replace(/\bMeetingus\b(?!\s+(?:API|Pro)
 const DICT: Record<Exclude<Lang, 'en'>, Record<string, string>> = {
     ru: RU,
     zh: ZH,
-    ja: JA,
-    es: ES,
-    pt: PT,
+    uz: UZ,
 };
 
 interface LanguageContextValue {
