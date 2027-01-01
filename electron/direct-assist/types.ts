@@ -11,6 +11,8 @@ export const DIRECT_ASSIST_PROVIDERS = [
   'claude',
   'groq',
   'deepseek',
+  'minimax',
+  'vercel',
   'nvidia_nim',
   'openrouter',
   'fluxion',

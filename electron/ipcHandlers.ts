@@ -874,6 +874,8 @@ export function initializeIpcHandlers(appState: AppState): void {
       // never disagree about what a given id is. The renderer's
       // isProviderEnabled() in AIProvidersSettings.tsx must use the same names.
       const providerFamily = (modelId: string): string => {
+        if (modelId.startsWith('minimax/')) return 'minimax';
+        if (modelId.startsWith('vercel/')) return 'vercel';
         // OpenCode FIRST. Its ids are the vendors' OWN (`claude-sonnet-5-5`,
         // `gpt-6.1-sol`, `gemini-3.8-flash`), so every gateway check and every
         // vendor predicate below would claim one. Classified late, the request is
@@ -952,7 +954,7 @@ export function initializeIpcHandlers(appState: AppState): void {
         // what the user can pick, this one decides what routing accepts. If they
         // diverge the picker offers models the router rejects. A drift guard test
         // pins the two together.
-        const optInFamily = family === 'litellm' || family === 'openrouter' || family === 'ninerouter';
+        const optInFamily = family === 'litellm' || family === 'openrouter' || family === 'ninerouter' || family === 'vercel';
         const enabledForFamily = cm.getCloudEnabledModels?.(family) || [];
         // The bare `codex-cli` id runs the Codex card's default model and is never
         // itself in the allow-list, which holds `codex-cli:<model>` ids. Without
@@ -962,6 +964,8 @@ export function initializeIpcHandlers(appState: AppState): void {
           if (!enabledForFamily.includes(allowListId)) return false;
         } else if (enabledForFamily.length > 0 && !enabledForFamily.includes(allowListId)) return false;
 
+        if (modelId.startsWith('minimax/')) return has(cm.getMinimaxApiKey());
+        if (modelId.startsWith('vercel/')) return has(cm.getVercelApiKey());
         if (modelId.startsWith('opencode/')) return has(cm.getOpencodeApiKey());
         if (modelId === 'meetingus') return has(cm.getMeetingusApiKey());
         if (modelId.startsWith('codex-cli')) return codexConfig.enabled === true && codexSignedIn;
@@ -1025,6 +1029,8 @@ export function initializeIpcHandlers(appState: AppState): void {
       // Same contract again: stored fully prefixed (`opencode/<model>`), the
       // form modelAvailable() classifies. Do not re-prefix.
       const opencodeFallbackModel: string | null = cm.getPreferredModel?.('opencode') || null;
+      const minimaxFallbackModel: string | null = cm.getPreferredModel?.('minimax') || 'minimax/MiniMax-M4';
+      const vercelFallbackModel: string | null = cm.getPreferredModel?.('vercel') || null;
       if (has(cm.getLitellmBaseURL())) {
         try {
           const baseURL = (cm.getLitellmBaseURL() || 'http://localhost:4000/v1').replace(/\/+$/, '');
@@ -1080,6 +1086,8 @@ export function initializeIpcHandlers(appState: AppState): void {
         : modelAvailable('claude-sonnet-4-6') ? 'claude-sonnet-4-6'
         : modelAvailable('qwen/qwen3.8-27b') ? 'qwen/qwen3.8-27b'
         : modelAvailable(DEEPSEEK_DEFAULT_MODEL) ? DEEPSEEK_DEFAULT_MODEL
+        : (minimaxFallbackModel && modelAvailable(minimaxFallbackModel)) ? minimaxFallbackModel
+        : (vercelFallbackModel && modelAvailable(vercelFallbackModel)) ? vercelFallbackModel
         : (codexConfig.enabled === true && codexSignedIn && modelAvailable('codex-cli')) ? 'codex-cli'
         : (litellmFallbackModel && modelAvailable(litellmFallbackModel)) ? litellmFallbackModel
         // OpenRouter's equivalent, and cheaper than LiteLLM's: no catalogue
@@ -12405,6 +12413,48 @@ export function initializeIpcHandlers(appState: AppState): void {
     }
   });
 
+  safeHandle('set-minimax-api-key', async (_, apiKey: string) => {
+    try {
+      const { CredentialsManager } = require('./services/CredentialsManager');
+      const cm = CredentialsManager.getInstance();
+      const keyChanged = cm.getMinimaxApiKey() !== apiKey;
+      if (!cm.setMinimaxApiKey(apiKey)) return { success: false, error: 'credentials_unavailable' };
+      const llmHelper = appState.processingHelper.getLLMHelper();
+      llmHelper.setMinimaxApiKey(apiKey);
+      appState.getIntelligenceManager().resetEngine();
+      appState.getIntelligenceManager().initializeLLMs();
+      if (keyChanged) {
+        await refreshRuntimeDefaultIfUnavailable();
+        broadcastCredentialsChanged();
+      }
+      return { success: true };
+    } catch (error: any) {
+      console.error('Error saving MiniMax API key:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  safeHandle('set-vercel-api-key', async (_, apiKey: string) => {
+    try {
+      const { CredentialsManager } = require('./services/CredentialsManager');
+      const cm = CredentialsManager.getInstance();
+      const keyChanged = cm.getVercelApiKey() !== apiKey;
+      if (!cm.setVercelApiKey(apiKey)) return { success: false, error: 'credentials_unavailable' };
+      const llmHelper = appState.processingHelper.getLLMHelper();
+      llmHelper.setVercelApiKey(apiKey);
+      appState.getIntelligenceManager().resetEngine();
+      appState.getIntelligenceManager().initializeLLMs();
+      if (keyChanged) {
+        await refreshRuntimeDefaultIfUnavailable();
+        broadcastCredentialsChanged();
+      }
+      return { success: true };
+    } catch (error: any) {
+      console.error('Error saving Vercel AI Gateway API key:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
   safeHandle('set-deepseek-api-key', async (_, apiKey: string) => {
     try {
       const { CredentialsManager } = require('./services/CredentialsManager');
@@ -14941,6 +14991,8 @@ export function initializeIpcHandlers(appState: AppState): void {
         hasOpenaiKey: hasKey(creds.openaiApiKey),
         hasClaudeKey: hasKey(creds.claudeApiKey),
         hasDeepseekKey: hasKey(creds.deepseekApiKey),
+        hasMinimaxKey: hasKey(creds.minimaxApiKey || process.env.MINIMAX_API_KEY),
+        hasVercelKey: hasKey(creds.vercelApiKey || process.env.VERCEL_AI_GATEWAY_KEY),
         hasNvidiaNimKey: hasKey(creds.nvidiaNimApiKey),
         hasOpenrouterKey: hasKey(creds.openrouterApiKey),
         hasFluxionKey: hasKey(creds.fluxionApiKey),
@@ -15004,6 +15056,8 @@ export function initializeIpcHandlers(appState: AppState): void {
         openaiPreferredModel: creds.openaiPreferredModel || undefined,
         claudePreferredModel: creds.claudePreferredModel || undefined,
         deepseekPreferredModel: creds.deepseekPreferredModel || undefined,
+        minimaxPreferredModel: creds.minimaxPreferredModel || undefined,
+        vercelPreferredModel: creds.vercelPreferredModel || undefined,
         // A retired id is withheld, not reported. `nvidia_nimPreferredModel` is a
         // SECOND persisted store — AIProvidersSettings pushes it into the
         // default-model dropdown as an extra option even when it is absent from
@@ -15035,6 +15089,8 @@ export function initializeIpcHandlers(appState: AppState): void {
         hasOpenaiKey: false,
         hasClaudeKey: false,
         hasDeepseekKey: false,
+        hasMinimaxKey: false,
+        hasVercelKey: false,
         hasNvidiaNimKey: false,
         hasOpenrouterKey: false,
         hasFluxionKey: false,
@@ -15085,7 +15141,7 @@ export function initializeIpcHandlers(appState: AppState): void {
 
   safeHandle(
     'fetch-provider-models',
-    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode', apiKey: string) => {
+    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'minimax' | 'vercel' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode', apiKey: string) => {
       try {
         // Fall back to stored key if no key was explicitly provided
         let key = apiKey?.trim();
@@ -15097,6 +15153,8 @@ export function initializeIpcHandlers(appState: AppState): void {
           else if (provider === 'openai') key = cm.getOpenaiApiKey();
           else if (provider === 'claude') key = cm.getClaudeApiKey();
           else if (provider === 'deepseek') key = cm.getDeepseekApiKey();
+          else if (provider === 'minimax') key = cm.getMinimaxApiKey();
+          else if (provider === 'vercel') key = cm.getVercelApiKey();
           else if (provider === 'nvidia_nim') key = cm.getNvidiaNimApiKey();
           else if (provider === 'openrouter') key = cm.getOpenrouterApiKey();
           else if (provider === 'fluxion') key = cm.getFluxionApiKey();
@@ -15179,7 +15237,7 @@ export function initializeIpcHandlers(appState: AppState): void {
 
   safeHandle(
     'set-provider-preferred-model',
-    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode', modelId: string) => {
+    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'minimax' | 'vercel' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'litellm' | 'ninerouter' | 'opencode', modelId: string) => {
       try {
         const { CredentialsManager } = require('./services/CredentialsManager');
         CredentialsManager.getInstance().setPreferredModel(provider, modelId);
@@ -16277,7 +16335,7 @@ export function initializeIpcHandlers(appState: AppState): void {
 
   safeHandle(
     'test-llm-connection',
-    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode', apiKey?: string) => {
+    async (_, provider: 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'minimax' | 'vercel' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode', apiKey?: string) => {
       console.log(`[IPC] Received test-llm-connection request for provider: ${provider}`);
       try {
         if (!apiKey || !apiKey.trim()) {
@@ -16288,6 +16346,8 @@ export function initializeIpcHandlers(appState: AppState): void {
           else if (provider === 'openai') apiKey = creds.getOpenaiApiKey();
           else if (provider === 'claude') apiKey = creds.getClaudeApiKey();
           else if (provider === 'deepseek') apiKey = creds.getDeepseekApiKey();
+          else if (provider === 'minimax') apiKey = creds.getMinimaxApiKey();
+          else if (provider === 'vercel') apiKey = creds.getVercelApiKey();
           else if (provider === 'nvidia_nim') apiKey = creds.getNvidiaNimApiKey();
           else if (provider === 'openrouter') apiKey = creds.getOpenrouterApiKey();
           else if (provider === 'fluxion') apiKey = creds.getFluxionApiKey();
@@ -16420,6 +16480,19 @@ export function initializeIpcHandlers(appState: AppState): void {
               timeout: 15000,
             },
           );
+        }
+        else if (provider === 'minimax') {
+          response = await axios.post(
+            'https://api.minimax.io/v1/chat/completions',
+            { model: 'MiniMax-M4', messages: [{ role: 'user', content: 'Hello' }], max_tokens: 10 },
+            { headers: { Authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' }, timeout: 15000 },
+          );
+        }
+        else if (provider === 'vercel') {
+          response = await axios.get('https://ai-gateway.vercel.sh/v1/models', {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            timeout: 15000,
+          });
         }
         else if (provider === 'nvidia_nim') {
           // THE QUESTION THIS PROBE ANSWERS IS "was the key accepted?", not "did

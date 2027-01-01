@@ -23,11 +23,10 @@ const AI_KEY_FIELDS = [
   'deepseekApiKey',
   'nvidiaNimApiKey',
   'openrouterApiKey',
-  'fluxionApiKey',
-  'agentrouterApiKey',
   'ninerouterApiKey',
   'opencodeApiKey',
-  'litellmBaseURL',
+  'minimaxApiKey',
+  'vercelApiKey',
 ];
 
 /**

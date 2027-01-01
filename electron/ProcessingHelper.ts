@@ -74,6 +74,8 @@ export class ProcessingHelper {
     const openaiKey = credManager.getOpenaiApiKey();
     const claudeKey = credManager.getClaudeApiKey();
     const deepseekKey = credManager.getDeepseekApiKey();
+    const minimaxKey = credManager.getMinimaxApiKey();
+    const vercelKey = credManager.getVercelApiKey();
     const nvidiaNimKey = credManager.getNvidiaNimApiKey();
     const openrouterKey = credManager.getOpenrouterApiKey();
     const fluxionKey = credManager.getFluxionApiKey();
@@ -102,6 +104,14 @@ export class ProcessingHelper {
     if (deepseekKey) {
       console.log("[ProcessingHelper] Loading stored DeepSeek API Key from CredentialsManager");
       this.llmHelper.setDeepseekApiKey(deepseekKey);
+    }
+    if (minimaxKey) {
+      console.log("[ProcessingHelper] Loading stored MiniMax API Key from CredentialsManager");
+      this.llmHelper.setMinimaxApiKey(minimaxKey);
+    }
+    if (vercelKey) {
+      console.log("[ProcessingHelper] Loading stored Vercel AI Gateway API Key from CredentialsManager");
+      this.llmHelper.setVercelApiKey(vercelKey);
     }
     if (nvidiaNimKey) this.llmHelper.setNvidiaNimApiKey(nvidiaNimKey);
     // Hydrated here rather than through the constructor: this ONE key may already

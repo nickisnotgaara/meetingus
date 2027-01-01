@@ -3,7 +3,7 @@ import { LANG_NATIVE_NAMES, useLanguage } from '../../i18n';
 
 
 
-import { Mic, Speaker, Monitor, Keyboard, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Camera, RotateCcw, Eye, MessageSquare, Crop, Power, Palette, Ghost, Sun, Moon, RefreshCw, Globe, Sparkles, Zap, PointerOff, AlertCircle, Languages, Volume2, CornerDownRight, AppWindow } from 'lucide-react';
+import { Mic, Speaker, Monitor, Keyboard, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Camera, RotateCcw, Eye, MessageSquare, Crop, Power, Palette, Ghost, Sun, Moon, RefreshCw, Globe, Sparkles, Zap, PointerOff, AlertCircle, Languages, Volume2, CornerDownRight, AppWindow, FlaskConical } from 'lucide-react';
 
 
 import { analytics } from '../../lib/analytics/analytics.service';
@@ -35,6 +35,7 @@ import { useConfirmDialog } from '../../components/ui/ConfirmDialog';
 
 
 import { Presence, SettingsMotionReady } from '../../components/settings/SettingsRow';
+import { AIProvidersSettings } from '../../components/settings/AIProvidersSettings';
 
 
 import { Card, MeetingButton, MeetingSelect, Modal, Tabs } from '@meetingus/ui';
@@ -78,12 +79,6 @@ const DescriptionSwap: React.FC<{ id: string; children?: React.ReactNode }> = ({
         <Presence kind="text" id={id} block>{children}</Presence>
     </SettingsMotionReady.Provider>
 );
-
-// AI Providers' Models control for a speech provider: AipModelList itself, so
-// the summary, the reveal, the row actions and Set default are that control's
-// own. `pickOnly` because a speech provider runs one model at a time: the tick
-// marks the model in use, and a row (or its Set default) picks it. Renders
-// inside an .aip-root (the key card), which carries AIP_CSS.
 
 interface CustomSelectProps {
     label: string;
@@ -153,6 +148,7 @@ interface ProviderSelectProps {
 
 const SETTINGS_SECTIONS = [
     { id: 'general', label: 'Appearance', Icon: Palette },
+    { id: 'ai-providers', label: 'AI Providers', Icon: FlaskConical },
     { id: 'audio', label: 'Audio', Icon: Mic },
     { id: 'keybinds', label: 'Keyboard shortcuts', Icon: Keyboard },
 ] as const;
@@ -634,22 +630,35 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
 
             if (window.electronAPI?.getAiResponseLanguages) {
                 const aiLangs = await window.electronAPI.getAiResponseLanguages();
-                // Sort: Auto first, English second, then alphabetical
-                const sortedAiLangs = [...aiLangs].sort((a, b) => {
-                    if (a.code === 'auto') return -1;
-                    if (b.code === 'auto') return 1;
-                    if (a.label === 'English') return -1;
-                    if (b.label === 'English') return 1;
-                    return a.label.localeCompare(b.label);
-                });
-                setAvailableAiLanguages(sortedAiLangs);
+                setAvailableAiLanguages(aiLangs);
 
                 const storedAi = await window.electronAPI.getAiResponseLanguage();
-                setAiResponseLanguage(storedAi || 'auto');
+                const available = aiLangs.some((item: { code: string }) => item.code === storedAi);
+                setAiResponseLanguage(available ? storedAi : 'English');
             }
         };
         loadLanguages();
     }, []);
+
+    const handleAiLanguageChange = async (key: string) => {
+        if (!key) return;
+        const previous = aiResponseLanguage;
+        setAiResponseLanguage(key); // Optimistic update
+        try {
+            if (window.electronAPI?.setAiResponseLanguage) {
+                const result = await window.electronAPI.setAiResponseLanguage(key);
+                if (result && !result.success) {
+                    // Rollback on explicit failure
+                    setAiResponseLanguage(previous);
+                    console.error('[Settings] Failed to set AI response language:', result.error);
+                }
+            }
+        } catch (err) {
+            // Rollback on exception
+            setAiResponseLanguage(previous);
+            console.error('[Settings] Exception setting AI response language:', err);
+        }
+    };
 
     // Load per-model language capability whenever the local provider is
     // active. The channel config is ALSO pushed live by LocalWhisperModelPanel
@@ -917,6 +926,13 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                         setSelectedInput(savedInput);
                     } else if (inputs.length > 0 && !selectedInput) {
                         setSelectedInput(inputs[0].id);
+                    } else if (inputs.length === 0 && !selectedInput) {
+                        // Renderer-capture fallback (Windows without the native
+                        // module, Linux): device enumeration is unavailable, but
+                        // the default microphone still opens through
+                        // getUserMedia. Start the settings audio test against it
+                        // instead of waiting for a device id that never arrives.
+                        setSelectedInput('default');
                     }
 
                     if (savedOutput && outputs.find((d: any) => d.id === savedOutput)) {
@@ -1285,7 +1301,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                         className="meetingus-settings-select meetingus-settings-select--wide"
                                                         onChange={(code) => setLang(code as typeof lang)}
                                                         selectedIcon={<Languages size={14} />}
-                                                        options={(['en', 'ru', 'zh', 'ja', 'es', 'pt'] as const).map((code) => ({
+                                                        options={(['en', 'zh', 'ru', 'uz'] as const).map((code) => ({
                                                             id: code,
                                                             label: LANG_NATIVE_NAMES[code],
                                                         }))}
@@ -1303,6 +1319,15 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
 
                                 </div>
                                 </SettingsMotionReady.Provider>
+                            )}
+
+                            {activeTab === 'ai-providers' && (
+                                <AIProvidersSettings
+                                    onNavigate={(tab) => setActiveTab(visibleSettingsTab(tab))}
+                                    aiResponseLanguage={aiResponseLanguage}
+                                    availableAiLanguages={availableAiLanguages}
+                                    onSelectAiLanguage={handleAiLanguageChange}
+                                />
                             )}
 
                             {activeTab === 'keybinds' && (

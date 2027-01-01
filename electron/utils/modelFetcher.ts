@@ -28,7 +28,7 @@ export interface ProviderModel {
     label: string;
 }
 
-type Provider = 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode';
+type Provider = 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'minimax' | 'vercel' | 'nvidia_nim' | 'openrouter' | 'fluxion' | 'agentrouter' | 'opencode';
 
 /**
  * Fetch available models from a provider's API.
@@ -49,6 +49,10 @@ export async function fetchProviderModels(
             return fetchGeminiModels(apiKey);
         case 'deepseek':
             return fetchDeepSeekModels(apiKey);
+        case 'minimax':
+            return fetchMinimaxModels(apiKey);
+        case 'vercel':
+            return fetchVercelModels(apiKey);
         case 'nvidia_nim':
             return fetchNvidiaNimModels(apiKey);
         case 'openrouter':
@@ -62,6 +66,47 @@ export async function fetchProviderModels(
         default:
             throw new Error(`Unknown provider: ${provider}`);
     }
+}
+
+const MINIMAX_FALLBACK_MODELS: ProviderModel[] = [
+    { id: 'minimax/MiniMax-M4', label: 'MiniMax M4' },
+    { id: 'minimax/MiniMax-M3', label: 'MiniMax M3' },
+    { id: 'minimax/MiniMax-M2.7', label: 'MiniMax M2.7' },
+];
+
+async function fetchMinimaxModels(apiKey: string): Promise<ProviderModel[]> {
+    try {
+        const response = await axios.get('https://api.minimax.io/v1/models', {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            timeout: 15000,
+        });
+        const rows = (response.data?.data || response.data?.models || [])
+            .filter((m: any) => m?.id)
+            .map((m: any) => ({ id: `minimax/${m.id}`, label: m.name || m.id }));
+        if (rows.length > 0) return rows;
+    } catch { /* fall back to the built-in MiniMax models */ }
+    return MINIMAX_FALLBACK_MODELS;
+}
+
+async function fetchVercelModels(apiKey: string): Promise<ProviderModel[]> {
+    const get = (headers: Record<string, string>) =>
+        axios.get('https://ai-gateway.vercel.sh/v1/models', { headers, timeout: 15000 });
+    let response;
+    try {
+        response = await get(apiKey ? { Authorization: `Bearer ${apiKey}` } : {});
+    } catch (error: any) {
+        // The gateway catalogue is public; an unauthenticated GET still returns
+        // the full model list even when the saved key is rejected for chat.
+        if (apiKey && (error?.response?.status === 401 || error?.response?.status === 403)) {
+            response = await get({});
+        } else {
+            throw error;
+        }
+    }
+    const rows = (response.data?.data || response.data?.models || [])
+        .filter((m: any) => m?.id && (!m.type || m.type === 'language'))
+        .map((m: any) => ({ id: `vercel/${m.id}`, label: m.name || m.id }));
+    return rows.sort((a: ProviderModel, b: ProviderModel) => a.label.localeCompare(b.label));
 }
 
 /**

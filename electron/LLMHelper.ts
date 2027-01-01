@@ -194,6 +194,8 @@ const GROQ_MODEL = GROQ_PRIMARY_MODEL
 import { GROQ_VISION_MODEL, isRetiredModelId as isRetiredGroqModelId } from './llm/groqModels'
 import { DEEPSEEK_DEFAULT_MODEL, deepseekWireModel, isDeepseekModelId } from './llm/deepseekModels'
 import { isOpenAiModelId } from './llm/openaiModels'
+import { isMinimaxModelId, minimaxWireModel as minimaxModelWire, MINIMAX_BASE_URL } from './llm/minimaxModels'
+import { isVercelModelId, vercelWireModel as vercelModelWire, VERCEL_BASE_URL } from './llm/vercelModels'
 import {
   AGENTROUTER_DEFAULT_MODEL,
   AGENTROUTER_JUDGE_MODEL,
@@ -313,9 +315,10 @@ const CODEX_FAST_MIN_BUDGET_MS = 3000
 // cannot offer it and callFastModel never sees it.
 type FastModelFamily = 'openai' | 'groq' | 'gemini' | 'deepseek' | 'claude' | 'codex' | 'meetingus'
   | 'openrouter' | 'litellm' | 'nvidia_nim' | 'ninerouter' | 'fluxion' | 'agentrouter' | 'opencode'
+  | 'minimax' | 'vercel'
 // Background Model families on an endpoint the user supplies — the same set
 // activeModelIsUserEndpoint() names for an Active Model.
-const FAST_PICK_USER_ENDPOINT_FAMILIES: ReadonlySet<FastModelFamily> = new Set(['litellm', 'nvidia_nim', 'openrouter', 'fluxion', 'ninerouter', 'agentrouter', 'opencode'])
+const FAST_PICK_USER_ENDPOINT_FAMILIES: ReadonlySet<FastModelFamily> = new Set(['litellm', 'minimax', 'vercel', 'nvidia_nim', 'openrouter', 'fluxion', 'ninerouter', 'agentrouter', 'opencode'])
 /** Per-call overrides for streamWithAgentRouter (the fast-model seam's small cap and temperature 0). */
 type AgentRouterCallOptions = { maxTokens?: number; temperature?: number }
 const OPENAI_JUDGE_MODEL = "gpt-5.5"
@@ -809,6 +812,8 @@ export class LLMHelper {
   // Same pattern as DeepSeek: OpenAI SDK + custom baseURL, separate client so
   // credentials/scope/telemetry stay provider-specific.
   private _litellmClient: OpenAI | null = null
+  private _minimaxClient: OpenAI | null = null
+  private _vercelClient: OpenAI | null = null
   // 9Router is a self-hosted fallback proxy, OpenAI-compatible on /v1. Same
   // shape as LiteLLM — OpenAI SDK against a user-supplied baseURL — and a
   // separate client for the same reason: credentials, outbound scopes and
@@ -884,6 +889,10 @@ export class LLMHelper {
   private set agentrouterAnthropicClient(v: Anthropic | null) { this._agentrouterAnthropicClient = v }
   private get litellmClient(): OpenAI | null { return this.isProviderDisabled('litellm') ? null : this._litellmClient }
   private set litellmClient(v: OpenAI | null) { this._litellmClient = v }
+  private get minimaxClient(): OpenAI | null { return this.isProviderDisabled('minimax') ? null : this._minimaxClient }
+  private set minimaxClient(v: OpenAI | null) { this._minimaxClient = v }
+  private get vercelClient(): OpenAI | null { return this.isProviderDisabled('vercel') ? null : this._vercelClient }
+  private set vercelClient(v: OpenAI | null) { this._vercelClient = v }
   // This getter IS the disabled-provider guard for 9Router, for the reason the
   // Fluxion pair above spells out: PROVIDER_LABEL_FAMILY carries no entry for
   // any gateway, so assertOutboundScopes' backstop never fires here and
@@ -954,6 +963,8 @@ export class LLMHelper {
   private deepseekApiKey: string | null = null
   private nvidiaNimApiKey: string | null = null
   private openrouterApiKey: string | null = null
+  private minimaxApiKey: string | null = null
+  private vercelApiKey: string | null = null
   // OpenRouter vision catalogue refresh (2026-10-01): single flight, and a short
   // backoff after a failure so model switching never hammers the endpoint.
   private openrouterVisionFetch: Promise<void> | null = null
@@ -1040,7 +1051,7 @@ export class LLMHelper {
   private codexCliConfig: CodexCliConfig = DEFAULT_CODEX_CLI_CONFIG;
   private knowledgeOrchestrator: any = null;
   private negotiationCoachingHandler: ((payload: unknown) => void) | null = null;
-  private aiResponseLanguage: string = 'auto';
+  private aiResponseLanguage: string = 'English';
   private sttLanguage: string = 'english-us';
   private meetingusKey: string | null = null;
   // Last server-chosen model reported by the Meetingus API SSE stream (e.g.
@@ -1152,7 +1163,7 @@ export class LLMHelper {
       const c: any = this.activeCurlProvider;
       return `curl:${c.id}:${c.curlCommand ? String(c.curlCommand).length : ''}`;
     }
-    if (this.isLiteLLMModel(this.currentModelId) || this.isNvidiaNimModel(this.currentModelId) || this.isOpenRouterModel(this.currentModelId) || this.isFluxionModel(this.currentModelId) || this.isNinerouterModel(this.currentModelId) || this.isAgentRouterModel(this.currentModelId) || this.isOpencodeModel(this.currentModelId)) {
+    if (this.isLiteLLMModel(this.currentModelId) || this.isMinimaxModel(this.currentModelId) || this.isVercelModel(this.currentModelId) || this.isNvidiaNimModel(this.currentModelId) || this.isOpenRouterModel(this.currentModelId) || this.isFluxionModel(this.currentModelId) || this.isNinerouterModel(this.currentModelId) || this.isAgentRouterModel(this.currentModelId) || this.isOpencodeModel(this.currentModelId)) {
       return `model:${this.currentModelId}`;
     }
     return null;
@@ -1572,7 +1583,8 @@ export class LLMHelper {
    */
   private static readonly PROVIDER_LABEL_FAMILY: Readonly<Record<string, string>> = {
     gemini: 'gemini', groq: 'groq', meetingus: 'meetingus', openai: 'openai',
-    claude: 'claude', deepseek: 'deepseek', litellm: 'litellm', codex: 'codex-cli',
+    claude: 'claude', deepseek: 'deepseek', minimax: 'minimax', vercel: 'vercel',
+    litellm: 'litellm', codex: 'codex-cli',
     // Present so the last-boundary disabled check actually runs: the lookup is
     // `if (family && ...)`, so an absent entry removes the guard silently
     // rather than failing. The client getter is the primary guard; this is the
@@ -2022,6 +2034,24 @@ export class LLMHelper {
     this.textHealth.delete('openrouter');
     this.visionHealth.delete('openrouter');
     console.log(`[LLMHelper] OpenRouter API Key ${trimmed ? 'updated' : 'cleared'}.`);
+  }
+
+  public setMinimaxApiKey(apiKey: string) {
+    const trimmed = (apiKey || '').trim();
+    this.minimaxApiKey = trimmed || null;
+    this.minimaxClient = trimmed ? new OpenAI({ apiKey: trimmed, baseURL: MINIMAX_BASE_URL }) : null;
+    this.textHealth.delete('minimax');
+    this.visionHealth.delete('minimax');
+    console.log(`[LLMHelper] MiniMax API Key ${trimmed ? 'updated' : 'cleared'}.`);
+  }
+
+  public setVercelApiKey(apiKey: string) {
+    const trimmed = (apiKey || '').trim();
+    this.vercelApiKey = trimmed || null;
+    this.vercelClient = trimmed ? new OpenAI({ apiKey: trimmed, baseURL: VERCEL_BASE_URL }) : null;
+    this.textHealth.delete('vercel');
+    this.visionHealth.delete('vercel');
+    console.log(`[LLMHelper] Vercel AI Gateway API Key ${trimmed ? 'updated' : 'cleared'}.`);
   }
 
   /**
@@ -2918,6 +2948,8 @@ export class LLMHelper {
     this.claudeApiKey = null;
     this.deepseekApiKey = null;
     this.litellmApiKey = null;
+    this.minimaxApiKey = null;
+    this.vercelApiKey = null;
     this.meetingusKey = null;
     this.client = null;
     this.groqClient = null;
@@ -2925,6 +2957,8 @@ export class LLMHelper {
     this.claudeClient = null;
     this.deepseekClient = null;
     this.litellmClient = null;
+    this.minimaxClient = null;
+    this.vercelClient = null;
     this.opencodeOpenAIClient = null;
     this.opencodeAnthropicClient = null;
     this.opencodeApiKey = null;
@@ -2963,6 +2997,7 @@ export class LLMHelper {
 
   // --- Model Type Checkers ---
   private isOpenAiModel(modelId: string): boolean {
+    if (this.isMinimaxModel(modelId) || this.isVercelModel(modelId)) return false;
     // Groq hosts OpenAI's open-weight models under 'openai/gpt-oss-…', so the
     // bare "openai" substring matched them and routed the picker's new Groq
     // models to api.openai.com (404 model_not_found on every turn — code-
@@ -2999,6 +3034,7 @@ export class LLMHelper {
   }
 
   private isClaudeModel(modelId: string): boolean {
+    if (this.isMinimaxModel(modelId) || this.isVercelModel(modelId)) return false;
     // `fluxion/claude-opus-5` is byte-identical to the Anthropic id once the
     // prefix is gone, so the prefix is the ONLY thing separating a Fluxion
     // Claude request from one billed to the user's Anthropic key.
@@ -3011,13 +3047,24 @@ export class LLMHelper {
   }
 
   private isDeepseekModel(modelId: string): boolean {
-    if (this.isOpencodeModel(modelId)) return false;
+    if (this.isOpencodeModel(modelId) || this.isMinimaxModel(modelId) || this.isVercelModel(modelId)) return false;
     return isDeepseekModelId(modelId);
   }
 
   private isLiteLLMModel(modelId: string): boolean {
     return !!modelId && modelId.startsWith("litellm/");
   }
+
+  private isMinimaxModel(modelId: string): boolean {
+    return isMinimaxModelId(modelId);
+  }
+
+  private isVercelModel(modelId: string): boolean {
+    return isVercelModelId(modelId);
+  }
+
+  private minimaxWireModel(modelId: string): string { return minimaxModelWire(modelId); }
+  private vercelWireModel(modelId: string): string { return vercelModelWire(modelId); }
 
   /**
    * MUST be tested before isOpenAiModel/isGroqModel/isGeminiModel everywhere it
@@ -3290,11 +3337,11 @@ export class LLMHelper {
     // hand-synced copies had already drifted (code-review 2026-08-23).
     const { isGroqModelId } = require('./llm/groqModels') as typeof import('./llm/groqModels');
     // OpenCode resells vendor ids behind its prefix; never let this claim one.
-    return !this.isOpencodeModel(modelId) && isGroqModelId(modelId);
+    return !this.isOpencodeModel(modelId) && !this.isMinimaxModel(modelId) && !this.isVercelModel(modelId) && isGroqModelId(modelId);
   }
 
   private isGeminiModel(modelId: string): boolean {
-    if (this.isOpencodeModel(modelId)) return false;
+    if (this.isOpencodeModel(modelId) || this.isMinimaxModel(modelId) || this.isVercelModel(modelId)) return false;
     return modelId.startsWith("gemini-") || modelId.startsWith("models/");
   }
 
@@ -6061,6 +6108,12 @@ let isMultimodal = !!(imagePaths?.length);
         // so pass images through when present and let the upstream model handle it.
         return await this.generateWithLiteLLM(cloudUserContent, openaiSystemPrompt, cloudIsMultimodal ? cloudImagePaths : undefined);
       }
+      if (this.isMinimaxModel(this.currentModelId) && this.minimaxClient) {
+        return await this.generateWithMinimax(cloudUserContent, openaiSystemPrompt, cloudIsMultimodal ? cloudImagePaths : undefined);
+      }
+      if (this.isVercelModel(this.currentModelId) && this.vercelClient) {
+        return await this.generateWithVercel(cloudUserContent, openaiSystemPrompt, cloudIsMultimodal ? cloudImagePaths : undefined);
+      }
       if (this.isNvidiaNimModel(this.currentModelId) && this.nvidiaNimClient) {
         return await this.generateWithNvidiaNim(cloudUserContent, openaiSystemPrompt, cloudIsMultimodal ? cloudImagePaths : undefined);
       }
@@ -6310,6 +6363,8 @@ let isMultimodal = !!(imagePaths?.length);
     // prompt's meeting turns, for a prefixed id OpenAI rejects. Supporting them
     // properly needs per-gateway clients plus routing-prefix stripping; until
     // then they resolve to no family rather than leak. MUST stay first.
+    if (this.isMinimaxModel(modelId)) return 'minimax';
+    if (this.isVercelModel(modelId)) return 'vercel';
     if (this.isOpenRouterModel(modelId)) return 'openrouter';
     if (this.isLiteLLMModel(modelId)) return 'litellm';
     if (this.isNvidiaNimModel(modelId)) return 'nvidia_nim';
@@ -6391,6 +6446,8 @@ let isMultimodal = !!(imagePaths?.length);
       case 'litellm': stream = this.streamWithLiteLLM(userContent, openaiShaped, undefined, abortSignal, modelId); break;
       case 'nvidia_nim': stream = this.streamWithNvidiaNim(userContent, openaiShaped, undefined, abortSignal, modelId); break;
       case 'ninerouter': stream = this.streamWithNinerouter(userContent, openaiShaped, undefined, abortSignal, modelId); break;
+      case 'minimax': stream = this.streamWithMinimax(userContent, openaiShaped, undefined, abortSignal, modelId); break;
+      case 'vercel': stream = this.streamWithVercel(userContent, openaiShaped, undefined, abortSignal, modelId); break;
       case 'fluxion': stream = this.streamWithFluxion(userContent, openaiShaped, undefined, abortSignal, modelId); break;
       case 'agentrouter': stream = this.streamWithAgentRouter(userContent, system(this.agentRouterDefaultSystemPrompt(modelId)), undefined, abortSignal, modelId); break;
       // Per protocol, like AgentRouter: a Messages or Gemini model gets the
@@ -6413,6 +6470,8 @@ let isMultimodal = !!(imagePaths?.length);
       case 'codex': return this.isCodexAvailable();
       case 'meetingus': return this.hasMeetingus();
       case 'openrouter': return !!this.openrouterClient;
+      case 'minimax': return !!this.minimaxClient;
+      case 'vercel': return !!this.vercelClient;
       case 'litellm': return !!this.litellmClient;
       case 'nvidia_nim': return !!this.nvidiaNimClient;
       case 'ninerouter': return !!this.ninerouterClient;
@@ -6611,6 +6670,9 @@ let isMultimodal = !!(imagePaths?.length);
    */
   private fastModelAllowed(modelId: string, family: FastModelFamily): boolean {
     if (family === 'meetingus') return true;
+    // An explicitly picked Background Model is usable even when its provider's
+    // opt-in allow-list has not ticked it — the user just chose it by name.
+    if (this.fastModelId && modelId === this.fastModelId) return true;
     const listFamily = family === 'codex' ? 'codex-cli' : family;
     const id = modelId === 'codex-cli' ? `codex-cli:${this.codexCliConfig.model}` : modelId;
     let list: string[];
@@ -6620,7 +6682,7 @@ let isMultimodal = !!(imagePaths?.length);
     } catch {
       return true;
     }
-    const optIn = listFamily === 'litellm' || listFamily === 'openrouter' || listFamily === 'ninerouter';
+    const optIn = listFamily === 'litellm' || listFamily === 'openrouter' || listFamily === 'ninerouter' || listFamily === 'vercel';
     return optIn ? list.includes(id) : (list.length === 0 || list.includes(id));
   }
 
@@ -6897,6 +6959,8 @@ let isMultimodal = !!(imagePaths?.length);
       // vendor segment underneath. Never a generic strip.
       const gateways: Record<string, { client: OpenAI | null; wire: string } | undefined> = {
         openrouter: { client: this.openrouterClient, wire: this.openrouterWireModel(modelId) },
+        minimax:    { client: this.minimaxClient,    wire: this.minimaxWireModel(modelId) },
+        vercel:     { client: this.vercelClient,     wire: this.vercelWireModel(modelId) },
         litellm:    { client: this.litellmClient,    wire: modelId.replace(/^litellm\//, '') },
         nvidia_nim: { client: this.nvidiaNimClient,  wire: modelId.replace(/^nvidia_nim\//, '') },
         ninerouter: { client: this.ninerouterClient, wire: this.ninerouterWireModel(modelId) },
@@ -8071,6 +8135,48 @@ let isMultimodal = !!(imagePaths?.length);
     );
 
     return stripLeadingReasoningBlock(response.choices[0]?.message?.content || "");
+  }
+
+  private async generateWithMinimax(userMessage: string, systemPrompt?: string, imagePaths?: string[]): Promise<string> {
+    if (this.isLocalOnlyMode) throw new Error('Cloud providers disabled in local-only mode');
+    if (!this.minimaxClient) throw new Error('MiniMax client not initialized');
+    this.assertOutboundScopes('minimax', userMessage, imagePaths);
+    await this.rateLimiters.minimax.acquire();
+    const model = this.minimaxWireModel(this.currentModelId);
+    const messages: any[] = [];
+    if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+    if (imagePaths?.length) {
+      messages.push({ role: 'user', content: [{ type: 'text', text: userMessage }, ...await this.buildOpenAiImageParts(imagePaths)] });
+    } else {
+      messages.push({ role: 'user', content: userMessage });
+    }
+    const response = await this.withTimeout(
+      this.withRetry(() => this.minimaxClient!.chat.completions.create({ model, messages, max_tokens: 8192 })),
+      60000,
+      `MiniMax (${model})`
+    );
+    return stripLeadingReasoningBlock(response.choices?.[0]?.message?.content || '');
+  }
+
+  private async generateWithVercel(userMessage: string, systemPrompt?: string, imagePaths?: string[]): Promise<string> {
+    if (this.isLocalOnlyMode) throw new Error('Cloud providers disabled in local-only mode');
+    if (!this.vercelClient) throw new Error('Vercel AI Gateway client not initialized');
+    this.assertOutboundScopes('vercel', userMessage, imagePaths);
+    await this.rateLimiters.vercel.acquire();
+    const model = this.vercelWireModel(this.currentModelId);
+    const messages: any[] = [];
+    if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+    if (imagePaths?.length) {
+      messages.push({ role: 'user', content: [{ type: 'text', text: userMessage }, ...await this.buildOpenAiImageParts(imagePaths)] });
+    } else {
+      messages.push({ role: 'user', content: userMessage });
+    }
+    const response = await this.withTimeout(
+      this.withRetry(() => this.vercelClient!.chat.completions.create({ model, messages, max_tokens: 8192 })),
+      60000,
+      `Vercel (${model})`
+    );
+    return stripLeadingReasoningBlock(response.choices?.[0]?.message?.content || '');
   }
 
   /**
@@ -10907,6 +11013,14 @@ let isMultimodal = !!(imagePaths?.length);
         cloud.push({ id: 'litellm', name: `LiteLLM (${this.currentModelId.replace('litellm/', '')})`, isLocal: false, priority: prio++, ttftTimeoutMs: PRO_TTFT_MS,
           open: (sig) => this.streamWithLiteLLM(userContent, systemPrompt, imagePaths, sig) });
       }
+      if (this.isMinimaxModel(this.currentModelId) && this.minimaxClient) {
+        cloud.push({ id: 'minimax', name: `MiniMax (${this.minimaxWireModel(this.currentModelId)})`, isLocal: false, priority: prio++, ttftTimeoutMs: PRO_TTFT_MS,
+          open: (sig) => this.streamWithMinimax(userContent, systemPrompt, imagePaths, sig) });
+      }
+      if (this.isVercelModel(this.currentModelId) && this.vercelClient) {
+        cloud.push({ id: 'vercel', name: `Vercel (${this.vercelWireModel(this.currentModelId)})`, isLocal: false, priority: prio++, ttftTimeoutMs: PRO_TTFT_MS,
+          open: (sig) => this.streamWithVercel(userContent, systemPrompt, imagePaths, sig) });
+      }
       if (this.isNvidiaNimModel(this.currentModelId) && this.nvidiaNimClient
         && gatewaySeatReadsImages('nvidia_nim', this.currentModelId, this.visionFacts({ provider: 'nvidia_nim', model: this.currentModelId }))) {
         cloud.push({ id: 'nvidia_nim', name: `NVIDIA NIM (${this.currentModelId.replace('nvidia_nim/', '')})`, isLocal: false, priority: prio++, ttftTimeoutMs: PRO_TTFT_MS,
@@ -11090,6 +11204,8 @@ let isMultimodal = !!(imagePaths?.length);
       // Same rule as Codex above: the model the user picked leads its own turn,
       // rather than being sorted behind whichever key happens to be fastest.
       if (this.isLiteLLMModel(this.currentModelId)) { const l = cloud.find(p => p.id === 'litellm'); if (l) front.push(l); }
+      if (this.isMinimaxModel(this.currentModelId)) { const m = cloud.find(p => p.id === 'minimax'); if (m) front.push(m); }
+      if (this.isVercelModel(this.currentModelId)) { const v = cloud.find(p => p.id === 'vercel'); if (v) front.push(v); }
       if (this.isNvidiaNimModel(this.currentModelId)) { const n = cloud.find(p => p.id === 'nvidia_nim'); if (n) front.push(n); }
       if (this.isOpenRouterModel(this.currentModelId)) { const o = cloud.find(p => p.id === 'openrouter'); if (o) front.push(o); }
       if (this.isNinerouterModel(this.currentModelId)) { const n9 = cloud.find(p => p.id === 'ninerouter'); if (n9) front.push(n9); }
@@ -11200,6 +11316,8 @@ let isMultimodal = !!(imagePaths?.length);
       // LiteLLM-only user ever saw for a screen question, and it pointed them at
       // four providers they had deliberately not set up.
       const gateway = this.isLiteLLMModel(this.currentModelId) ? 'LiteLLM proxy'
+        : this.isMinimaxModel(this.currentModelId) ? 'MiniMax API'
+        : this.isVercelModel(this.currentModelId) ? 'Vercel AI Gateway'
         : this.isNvidiaNimModel(this.currentModelId) ? 'NVIDIA NIM endpoint'
         : this.isOpenRouterModel(this.currentModelId) ? 'OpenRouter gateway'
         : this.isFluxionModel(this.currentModelId) ? 'Sidrune AI gateway'
@@ -13369,6 +13487,30 @@ let isMultimodal = !!(imagePaths?.length);
       return;
     }
 
+    if (this.isMinimaxModel(this.currentModelId) && this.minimaxClient) {
+      const minimaxSystem = this.injectLanguageInstruction(systemPromptOverride || OPENAI_SYSTEM_PROMPT);
+      yield* this.streamSelectedProviderWithFailover({
+        id: 'minimax',
+        name: `MiniMax (${this.minimaxWireModel(this.currentModelId)})`,
+        open: (sig) => this.streamWithMinimax(userContent, minimaxSystem, (isMultimodal && imagePaths) ? imagePaths : undefined, sig),
+        userContent, finalSystemPrompt: minimaxSystem, thinkingBudget, abortSignal,
+        hasImages: Boolean(isMultimodal && imagePaths?.length),
+      });
+      return;
+    }
+
+    if (this.isVercelModel(this.currentModelId) && this.vercelClient) {
+      const vercelSystem = this.injectLanguageInstruction(systemPromptOverride || OPENAI_SYSTEM_PROMPT);
+      yield* this.streamSelectedProviderWithFailover({
+        id: 'vercel',
+        name: `Vercel (${this.vercelWireModel(this.currentModelId)})`,
+        open: (sig) => this.streamWithVercel(userContent, vercelSystem, (isMultimodal && imagePaths) ? imagePaths : undefined, sig),
+        userContent, finalSystemPrompt: vercelSystem, thinkingBudget, abortSignal,
+        hasImages: Boolean(isMultimodal && imagePaths?.length),
+      });
+      return;
+    }
+
     // 9Router (self-hosted OpenAI-compatible fallback proxy). It picks its
     // upstream AFTER accepting the request, so images are forwarded through and
     // the chosen upstream decides whether it can read them — same contract as
@@ -14585,6 +14727,64 @@ let isMultimodal = !!(imagePaths?.length);
     });
     const stream = await this.litellmClient.chat.completions.create(request, { signal: abortSignal, ...sdkRetryOptions(abortSignal) });
 
+    try {
+      for await (const chunk of stream) {
+        if (abortSignal?.aborted) return;
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) yield content;
+      }
+    } finally {
+      if (abortSignal?.aborted && typeof (stream as any).abort === 'function') (stream as any).abort();
+    }
+  }
+
+  private async * streamWithMinimax(userMessage: string, systemPrompt?: string, imagePaths?: string[], abortSignal?: AbortSignal, modelId?: string): AsyncGenerator<string, void, unknown> {
+    if (this.isLocalOnlyMode) throw new Error('Cloud providers disabled in local-only mode');
+    if (!this.minimaxClient) throw new Error('MiniMax client not initialized');
+    this.assertOutboundScopes('minimax', userMessage, imagePaths);
+    await this.rateLimiters.minimax.acquire();
+    const model = this.minimaxWireModel(modelId || this.currentModelId);
+    const messages: any[] = [];
+    if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+    if (imagePaths?.length) {
+      messages.push({ role: 'user', content: [{ type: 'text', text: userMessage }, ...await this.buildOpenAiImageParts(imagePaths)] });
+    } else {
+      messages.push({ role: 'user', content: userMessage });
+    }
+    if (abortSignal?.aborted) return;
+    const stream = await this.minimaxClient.chat.completions.create(
+      { model, messages, stream: true as const, max_tokens: 8192 },
+      { signal: abortSignal, ...sdkRetryOptions(abortSignal) },
+    );
+    try {
+      for await (const chunk of stream) {
+        if (abortSignal?.aborted) return;
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) yield content;
+      }
+    } finally {
+      if (abortSignal?.aborted && typeof (stream as any).abort === 'function') (stream as any).abort();
+    }
+  }
+
+  private async * streamWithVercel(userMessage: string, systemPrompt?: string, imagePaths?: string[], abortSignal?: AbortSignal, modelId?: string): AsyncGenerator<string, void, unknown> {
+    if (this.isLocalOnlyMode) throw new Error('Cloud providers disabled in local-only mode');
+    if (!this.vercelClient) throw new Error('Vercel AI Gateway client not initialized');
+    this.assertOutboundScopes('vercel', userMessage, imagePaths);
+    await this.rateLimiters.vercel.acquire();
+    const model = this.vercelWireModel(modelId || this.currentModelId);
+    const messages: any[] = [];
+    if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+    if (imagePaths?.length) {
+      messages.push({ role: 'user', content: [{ type: 'text', text: userMessage }, ...await this.buildOpenAiImageParts(imagePaths)] });
+    } else {
+      messages.push({ role: 'user', content: userMessage });
+    }
+    if (abortSignal?.aborted) return;
+    const stream = await this.vercelClient.chat.completions.create(
+      { model, messages, stream: true as const, max_tokens: 8192 },
+      { signal: abortSignal, ...sdkRetryOptions(abortSignal) },
+    );
     try {
       for await (const chunk of stream) {
         if (abortSignal?.aborted) return;
@@ -15894,7 +16094,7 @@ let isMultimodal = !!(imagePaths?.length);
     // OpenCode is that reseller shape too (first tokens measured at 0.8–6 s
     // across its four protocols, 2026-11-19), and answerLatencyKey() already
     // measures it as a user endpoint — the two must agree.
-    return this.isLiteLLMModel(this.currentModelId) || this.isNvidiaNimModel(this.currentModelId) || this.isOpenRouterModel(this.currentModelId) || this.isFluxionModel(this.currentModelId) || this.isNinerouterModel(this.currentModelId) || this.isAgentRouterModel(this.currentModelId) || this.isOpencodeModel(this.currentModelId);
+    return this.isLiteLLMModel(this.currentModelId) || this.isMinimaxModel(this.currentModelId) || this.isVercelModel(this.currentModelId) || this.isNvidiaNimModel(this.currentModelId) || this.isOpenRouterModel(this.currentModelId) || this.isFluxionModel(this.currentModelId) || this.isNinerouterModel(this.currentModelId) || this.isAgentRouterModel(this.currentModelId) || this.isOpencodeModel(this.currentModelId);
   }
 
   /**
@@ -16307,6 +16507,8 @@ let isMultimodal = !!(imagePaths?.length);
     // generic vendor predicates or the request escapes through the wrong
     // credential/client boundary.
     if (selected === 'meetingus') return { provider: 'meetingus', model: selected };
+    if (this.isMinimaxModel(selected)) return { provider: 'minimax', model: selected };
+    if (this.isVercelModel(selected)) return { provider: 'vercel', model: selected };
     // OpenCode's ids are the resold vendors' own, so every predicate below
     // would claim one. First, for the same reason as Fluxion.
     if (this.isOpencodeModel(selected)) return { provider: 'opencode', model: selected };
@@ -16505,6 +16707,8 @@ let isMultimodal = !!(imagePaths?.length);
       case 'claude': return !!this.claudeClient;
       case 'groq': return !!this.groqClient;
       case 'deepseek': return !!this.deepseekClient;
+      case 'minimax': return !!this.minimaxClient;
+      case 'vercel': return !!this.vercelClient;
       case 'nvidia_nim': return !!this.nvidiaNimClient;
       case 'openrouter': return !!this.openrouterClient;
       case 'fluxion': return this.hasFluxionCredential();
@@ -16531,6 +16735,8 @@ let isMultimodal = !!(imagePaths?.length);
       this.claudeClient ||
       this.groqClient ||
       this.deepseekClient ||
+      this.minimaxClient ||
+      this.vercelClient ||
       this.nvidiaNimClient ||
       this.openrouterClient ||
       this.litellmClient ||
@@ -16567,7 +16773,7 @@ let isMultimodal = !!(imagePaths?.length);
         provider: request.selection.provider,
         model: request.selection.model,
       }),
-      systemPrompt: request.systemPrompt,
+      systemPrompt: this.injectLanguageInstruction(request.systemPrompt),
       userPrompt: request.userPrompt,
       imagePaths: Object.freeze([...request.imagePaths]),
     });
@@ -16739,7 +16945,7 @@ let isMultimodal = !!(imagePaths?.length);
 
   /** Providers the one-time test can ask. The rest are decided by their route, their own table, or /api/show. */
   private static readonly VISION_TESTABLE: ReadonlySet<string> = new Set(
-    ['openai', 'claude', 'gemini', 'deepseek', 'nvidia_nim', 'openrouter', 'fluxion', 'agentrouter', 'litellm', 'ninerouter', 'opencode'],
+    ['openai', 'claude', 'gemini', 'deepseek', 'minimax', 'vercel', 'nvidia_nim', 'openrouter', 'fluxion', 'agentrouter', 'litellm', 'ninerouter', 'opencode'],
   );
 
   public enableVisionProbing(): void { this.visionProbingEnabled = true; }
@@ -16882,6 +17088,8 @@ let isMultimodal = !!(imagePaths?.length);
       case 'nvidia_nim':
       case 'fluxion':
       case 'agentrouter':
+      case 'minimax':
+      case 'vercel':
       // 9Router belongs with them rather than with its own vision seat's
       // per-model gate, and the difference is deliberate. The vision CHAIN
       // chooses whether to recruit 9Router for a screenshot turn at all, so
@@ -17108,6 +17316,10 @@ let isMultimodal = !!(imagePaths?.length);
       : request.userPrompt;
     const capabilityModel = provider === 'antigravity'
       ? this.getAntigravityModelId(model)
+      : provider === 'minimax'
+      ? this.minimaxWireModel(model)
+      : provider === 'vercel'
+      ? this.vercelWireModel(model)
       : provider === 'litellm'
       ? model.replace(/^litellm\//, '')
       // 'ninerouter' falls through on purpose, for the same reason 'openrouter'
@@ -17213,6 +17425,12 @@ let isMultimodal = !!(imagePaths?.length);
         return;
       case 'litellm':
         yield* this.streamWithLiteLLM(directUserPrompt, request.systemPrompt, imagePaths, abortSignal, model);
+        return;
+      case 'minimax':
+        yield* this.streamWithMinimax(directUserPrompt, request.systemPrompt, imagePaths, abortSignal, model);
+        return;
+      case 'vercel':
+        yield* this.streamWithVercel(directUserPrompt, request.systemPrompt, imagePaths, abortSignal, model);
         return;
       case 'ninerouter':
         // `model` is still prefixed; streamWithNinerouter strips the one
@@ -17647,6 +17865,8 @@ let isMultimodal = !!(imagePaths?.length);
     if (this.isOpenAiModel(m) && this.openaiClient) return { name: 'OpenAI', run: (u, sys) => this.generateWithOpenai(u, sys) };
     if (this.isClaudeModel(m) && this.claudeClient) return { name: 'Claude', run: (u, sys) => this.generateWithClaude(u, sys) };
     if (this.isDeepseekModel(m) && this.deepseekClient) return { name: 'DeepSeek', run: (u, sys) => this.generateWithDeepseek(u, sys) };
+    if (this.isMinimaxModel(m) && this.minimaxClient) return { name: 'MiniMax', run: (u, sys) => this.generateWithMinimax(u, sys) };
+    if (this.isVercelModel(m) && this.vercelClient) return { name: 'Vercel', run: (u, sys) => this.generateWithVercel(u, sys) };
     if (this.isLiteLLMModel(m) && this.litellmClient) return { name: 'LiteLLM', run: (u, sys) => this.generateWithLiteLLM(u, sys) };
     if (this.isNvidiaNimModel(m) && this.nvidiaNimClient) return { name: 'NVIDIA NIM', run: (u, sys) => this.generateWithNvidiaNim(u, sys) };
     if (this.isNinerouterModel(m) && this.ninerouterClient) return { name: '9Router', run: (u, sys) => this.generateWithNinerouter(u, sys) };
